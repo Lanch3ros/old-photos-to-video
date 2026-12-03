@@ -1,0 +1,23 @@
+# Family photos and everything made from them stay out of the repo.
+*.[hH][eE][iI][cC]
+*.[hH][eE][iI][fF]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[mM][oO][vV]
+*.[mM][pP]4
+crops/
+_debug/
+_review/
+manifest.csv
+summary.txt
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
