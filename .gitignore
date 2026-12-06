@@ -21,3 +21,10 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Face data and models (local only)
+_faces/
+venv/
+models/
+*.npy
+*.onnx
