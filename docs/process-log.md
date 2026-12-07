@@ -55,3 +55,23 @@ What happened while making a 60th-anniversary video from old family albums: mist
 - **Close-ups after selection, not before:** only for chosen photos whose crop is under ~1,200 px on its short side. Avoids guessing which photos matter. (Later skipped, see Dec 6.)
 - Back up `camera/` to a second place once all albums are shot; it's the family archive.
 
+## 2026-12-03 → 06: split, selection, date fix
+- **Split script (Dec 3):** Claude Code built `split_pages.py` (pillow-heif, OpenCV, Apple Vision for face-based auto-rotation). It processed 216 shots into 761 prints in 159 s on all cores.
+  - Building and reviewing took Claude Code over an hour. It checked every overlay and fixed these failure modes:
+    - On charcoal pages, narrow dark gaps between prints merged several prints into one crop. The fix was a wider gap detector, limited to dark pages, plus a "visible paper along the cut" rule so it doesn't cut through shadows inside a photo.
+    - A bug silently dropped a print when a cut left two pieces on one side.
+    - Torn binder holes, and the green sheet lying next to open albums, came out as crops.
+  - Still imperfect: overlapping prints, spiral albums, scraps of table.
+  - The manifest flags (large, overlap, strip, edge, irregular, no_faces) let you fix only the crops you end up using.
+- **Contact sheet (Dec 4):** a local tagging page with keyboard shortcuts, tags.csv, and an export that never overwrites copies edited by hand. Tested on a scratch copy first.
+- **Hand-picking 60 of 761 felt like too much,** so Claude Code picked them. It looked at montages of ~20 thumbnails and took ~17 min to pick 49, going by dated captions and album order, not faces. The albums mostly stop around 1982, so the grandchildren chapter is thin.
+- **Checking the picks caught errors:**
+  - a couple already ruled out earlier got picked;
+  - a first-birthday card for a girl whose surnames don't include the family's;
+  - four more non-family photos, identified by the user (young men and women in the oldest album, and a great-aunt's husband).
+  - → **Key lesson for the repo:** the AI picker can't know who's who. Dated captions are strong evidence, but someone who knows the family must check a numbered sheet. Then run a local face-recognition pass with references from several decades (family group photos plus the wedding couple) and not-family references. Babies and tiny faces still need context.
+- **Date fix:** the wedding prints say "Dic. 18 de 1.966" (Claude Code read 17; the user had assumed Dec 10). Dec 18 was confirmed, and the gathering moved to Fri Dec 18, which gave 8 extra days. **Lesson:** read the date off the wedding prints on day 1 and confirm the gathering date.
+- **Close-ups skipped:** Flow's Veo 3.1 Lite outputs 720p, and crops of ≥ ~1,000 px are enough for a 1080p TV.
+- **Flow after Dec 5:** Veo 3.1 Lite costs 10 credits per 4/6/8 s clip (720p, free 1080p upscale on the Plus plan). Omni Flash 1.2 costs 3 credits/s at 720p.
+- **Wedding photo:** a faded color print with white blotches across the bride's face. Restore it before animating, or the damage moves.
+
