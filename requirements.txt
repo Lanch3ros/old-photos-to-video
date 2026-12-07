@@ -3,3 +3,4 @@ opencv-python-headless>=4.8,<5     # 5.x dropped the Haar cascades used off macO
 pillow>=10
 pillow-heif>=0.16
 pyobjc-framework-Vision>=10; sys_platform == "darwin"   # Apple's on-device face detector
+pyobjc-framework-Cocoa>=10; sys_platform == "darwin"    # Finder tags and file URLs (archive)
