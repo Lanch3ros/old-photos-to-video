@@ -28,3 +28,9 @@ venv/
 models/
 *.npy
 *.onnx
+
+# Working data with personal information (names, dates, captions, descriptions)
+*.csv
+/archivo/*.json
+/archivo/*.txt
+/caras/*.json
