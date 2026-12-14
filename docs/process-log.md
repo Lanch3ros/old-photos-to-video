@@ -75,3 +75,29 @@ What happened while making a 60th-anniversary video from old family albums: mist
 - **Flow after Dec 5:** Veo 3.1 Lite costs 10 credits per 4/6/8 s clip (720p, free 1080p upscale on the Plus plan). Omni Flash 1.2 costs 3 credits/s at 720p.
 - **Wedding photo:** a faded color print with white blotches across the bride's face. Restore it before animating, or the damage moves.
 
+## 2026-12-07 → 13: animation, round 2
+- **Round 1 (first Flow account, Dec 7–8):** Veo 3.1 Fast with only a start frame. In 5 of 7 clips the faces stopped looking like them after the first second; the user kept 2. A Kling 720p test with the same photo as first and last frame kept the faces. Paying for Kling was put off.
+- **Archive (Dec 9–12):** Claude Code turned all crops into a searchable archive: dates, descriptions and people written to XMP/IPTC and Finder tags, from a local face-recognition pass plus the family's handwritten corrections. 544 of 703 photos got names. Faded color prints got the strongest of three color-restoration levels after the user compared them.
+- **Re-selection with names (Dec 12–13):** once it knew who was who, Claude Code re-picked 54 photos in four sections (a 1942 baby portrait of the groom; courtship and wedding; the four children growing up; later years, ending on the only photo with a grandchild) and 12 to animate, preferring large, sharp faces. It cropped each to 16:9 around the faces (using Apple Vision's hair box so heads aren't cut), upscaling to 1280×720 when smaller.
+  - **Lesson:** the section plan has to follow what the albums actually hold. There was no grandchildren chapter to fill, so it became "later years".
+- **Flow, second account (Dec 13):** PRO plan, 1,050 credits. Only two video models: Veo 3.1 Lite (10 credits per 8 s, 720p) and Omni 1.2 Flash (24 credits per 8 s, 720p). New: Nano Banana 3 for images, and "Characters" (consistent AI characters for new scenes; it does not animate a real photo).
+- **Method that kept the faces:** Frames mode with the *same* 16:9 crop as first and last frame, and a prompt asking for very subtle motion that ends in the starting pose, a static camera, "keep all faces exactly as in the photo", no talking, no new people. "Generate videos without sound" on (same cost).
+  - Veo Lite barely moves; Omni moves more (looks down, smiles, looks back up). The user preferred Omni.
+  - All 12 Veo Lite clips went through, including photos with babies and children. Omni refused one photo with a baby (policy on minors) and refunded the credits; it accepted others with children.
+- **Downloading:** "Download project" builds a ZIP and opens a save dialog the agent can't see; the user saved and unzipped it. Clips were matched to photos by correlating each clip's first frame with the crops (≈1.0 vs ≤0.55 for the next best), and to models by duration (Veo 8.000 s, Omni 8.043 s). ffmpeg rendered side-by-side comparison clips (Veo left, Omni right) for review.
+- **UI automation notes (built-in browser):** in Flow's frame picker, type the file name in the search box; clicking a filtered result adds it right away. The composer moves after a frame is added, so find buttons by their accessible name, not by fixed coordinates.
+
+## Mistakes / surprises
+- Lost 2 days between setup and the start of digitizing. Start digitizing the same day you send the family messages.
+- Chat uploads are compressed (see the 2026-12-03 entry).
+- Assumed the gathering was on a different day than the anniversary. That gave a wrong date for the title and a deadline 8 days too early.
+- The AI picker selected photos of people outside the family (see Dec 6).
+- Animated before the archive knew who was who; all clips were redone after the re-selection.
+
+## Time per step
+- Split script: over 1 h of Claude Code work (build plus overlay review); 159 s to run on 216 shots.
+- Automatic selection: ~17 min (Claude Code), plus the user's check of 3 numbered sheets.
+- 23 Flow clips (12 Veo Lite + 11 Omni) set up and generated through the built-in browser: ~1 h of agent time.
+
+## Costs
+- No money spent as of Dec 13. Flow runs on Google plans the family already had (Plus on the first account, PRO on the second: ~384 of 1,050 credits used on Dec 13). Final Cut Pro and Pixelmator Pro run on the Creator Studio trial. Kling was not bought.
