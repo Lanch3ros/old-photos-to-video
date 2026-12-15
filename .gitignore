@@ -34,3 +34,13 @@ models/
 /archivo/*.json
 /archivo/*.txt
 /caras/*.json
+
+# Audio, video, editing projects and the cut's working files
+*.[mM]4[aA]
+*.[wW][aA][vV]
+*.[mM][pP]3
+*.fcpxml
+*.fcpbundle/
+media/
+/corte/*.json
+transcripciones/
