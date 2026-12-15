@@ -1,0 +1,111 @@
+[
+ {
+  "kind": "section",
+  "file": "sec1_ellos",
+  "dur": 4.5,
+  "lines": [
+   [
+    "Ellos",
+    "script"
+   ],
+   [
+    "1942 — 1966",
+    "small"
+   ]
+  ],
+  "ys": [
+   520,
+   640
+  ]
+ },
+ {
+  "kind": "section",
+  "file": "sec2_familia",
+  "dur": 4.5,
+  "lines": [
+   [
+    "La familia crece",
+    "script"
+   ],
+   [
+    "1967 — 1982",
+    "small"
+   ]
+  ],
+  "ys": [
+   520,
+   640
+  ]
+ },
+ {
+  "kind": "section",
+  "file": "sec3_anos",
+  "dur": 4.5,
+  "lines": [
+   [
+    "Los años siguientes",
+    "script"
+   ],
+   [
+    "1983 — 2000",
+    "small"
+   ]
+  ],
+  "ys": [
+   520,
+   640
+  ]
+ },
+ {
+  "kind": "section",
+  "file": "sec4_mensajes",
+  "dur": 5.0,
+  "dim": 160,
+  "lines": [
+   [
+    "Con amor,",
+    "script"
+   ],
+   [
+    "sus hijos y sus nietos",
+    "serif"
+   ]
+  ],
+  "ys": [
+   520,
+   650
+  ]
+ },
+ {
+  "kind": "final",
+  "file": "cierre",
+  "dur": 11.0,
+  "dim": 175,
+  "lines": [
+   [
+    "60 años",
+    "script"
+   ],
+   [
+    "Nombre  &  Nombre",
+    "serif"
+   ],
+   [
+    "DD · MM · AAAA   —   DD · MM · AAAA",
+    "small"
+   ]
+  ],
+  "ys": [
+   440,
+   620,
+   720
+  ]
+ },
+ {
+  "kind": "slate",
+  "file": "falta_mensaje",
+  "dur": 6.0,
+  "title": "Aquí va un mensaje",
+  "sub": "(espacio reservado)"
+ }
+]
