@@ -101,3 +101,4 @@ What happened while making a 60th-anniversary video from old family albums: mist
 
 ## Costs
 - No money spent as of Dec 13. Flow runs on Google plans the family already had (Plus on the first account, PRO on the second: ~384 of 1,050 credits used on Dec 13). Final Cut Pro and Pixelmator Pro run on the Creator Studio trial. Kling was not bought.
+- Dec 16: three songs from the iTunes Store, about US$2.50 in total. That was the only money spent.
