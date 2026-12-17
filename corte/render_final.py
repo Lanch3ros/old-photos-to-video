@@ -6,6 +6,11 @@ come out of Final Cut here: its Share menu is blocked for Claude (17 dic).
   after its out point and the incoming one starts in its handle before its in point (a gap is black: fade to or from black);
   the titles that fall in a piece go on top of it. Every source is read from an exact frame (seek a quarter frame early:
   seeking to the frame's own time, rounded, can drop that frame);
+- colour: every source is turned into one encoding, BT.709 limited range, and the file says so. The sources come in three
+  (photos: full range, BT.601; intro and Flow clips: limited, BT.601; messages: limited, BT.709). Left as they came, each
+  piece keeps its own: ffmpeg reads every piece right, but a TV takes the encoding declared at the start for the whole
+  file, and would show the photos with the wrong contrast (17 dic). The conversion goes through 16-bit RGB: measured
+  against the source, the difference is 0.1-0.2 of 255, against 0.7 converting YUV to YUV directly;
 - sound: one track in memory; a message's sound also runs into the dissolves on both sides, with equal-power (+3 dB) fades
   over them, like Final Cut's audio crossfade; the music as in the review copy;
 - out: a near-lossless master (H.264 CRF 10, PCM 24-bit .mov) to make the TV and WhatsApp copies from (exportar_final.py).
@@ -47,7 +52,18 @@ for S, E, its in pieces:   # every frame read must exist in its file (the handle
             raise SystemExit(f"{os.path.basename(tl[i]['path'])}: no tiene cuadros {f0}–{f1} (tiene {nframes[tl[i]['path']]})")
 
 # ---------- picture ----------
-VF = "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p"
+TAGS = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+COLOR = ["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+VF = ("format=gbrp16le,scale=1920:1080:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,"
+      f"pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,{TAGS}")
+# the titles (ProRes 4444 from rotulos.py) carry no matrix: ffmpeg made them from RGB with its default, BT.601
+OVF = f"scale=1920:1080:in_color_matrix=bt601:in_range=tv,format=gbrap16le,scale=out_color_matrix=bt709:out_range=tv,format=yuva444p,{TAGS}"
+def first_n():   # the blend filter's N on its first frame: 0 in its documentation, 1 in the ffmpeg in use here (17 dic)
+    o = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=16x16:r=30:d=0.2", "-f", "lavfi", "-i",
+                        "color=black:s=16x16:r=30:d=0.2", "-filter_complex", "[0:v]format=gray[a];[1:v]format=gray[b];"
+                        "[a][b]blend=all_expr='N*10',format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    return o[0] // 10
+N0 = first_n()
 def seek(frame): return f"{max(frame - 0.25, 0) / FPS:.5f}"
 def src(i, k):   # input that starts at the frame item i shows at timeline frame k
     it = tl[i]
@@ -59,22 +75,23 @@ for i, it in enumerate(tl):
         if c.get("lane") == -1: continue
         a = pos[i] + c["at"]; titles.append((a, a + (c["dur"] or probe_frames(c["path"])), c["path"]))
 def render(job):
-    k, (S, E, its) = job; N = E - S; seg = f"{tmp}/{k:03d}.mp4"
+    k, (S, E, its) = job; n = E - S; seg = f"{tmp}/{k:03d}.mp4"
     inp = []
     for i in its: inp += src(i, S)
     if len(its) == 1: fc = f"[0:v]{VF}[m0]"
-    else:   # cross dissolve: the incoming picture goes from 0 to 1 over the N frames, half a frame in from each end
-        fc = f"[0:v]{VF}[A];[1:v]{VF}[B];[A][B]blend=all_expr='A*(1-(N+0.5)/{N})+B*((N+0.5)/{N})'[m0]"
+    else:   # cross dissolve: frame j of n shows the incoming picture at (j + 0.5) / n; the filter truncates, so + 0.5 rounds
+        w = f"(N-{N0}+0.5)/{n}"
+        fc = f"[0:v]{VF}[A];[1:v]{VF}[B];[A][B]blend=all_expr='A*(1-{w})+B*{w}+0.5'[m0]"
     j = 0; n_in = len(its)
     for a, b, path in titles:
         if a >= E or b <= S: continue
         inp += (["-itsoffset", f"{(a - S) / FPS:.5f}", "-i", path] if a >= S else ["-ss", seek(S - a), "-i", path])
-        fc += f";[{n_in + j}:v]scale=1920:1080,format=yuva444p[o{j}];[m{j}][o{j}]overlay=format=yuv444:eof_action=pass[m{j + 1}]"; j += 1
-    fc += f";[m{j}]format=yuv420p[out]"
-    run("ffmpeg", "-y", "-v", "error", *inp, "-filter_complex", fc, "-map", "[out]", "-frames:v", str(N), "-an", "-c:v", "libx264",
-        "-preset", "veryfast", "-crf", "10", "-bf", "0", "-g", "30", "-video_track_timescale", "30000", seg)
+        fc += f";[{n_in + j}:v]{OVF}[o{j}];[m{j}][o{j}]overlay=format=yuv444:eof_action=pass[m{j + 1}]"; j += 1
+    fc += f";[m{j}]format=yuv420p,{TAGS}[out]"
+    run("ffmpeg", "-y", "-v", "error", *inp, "-filter_complex", fc, "-map", "[out]", "-frames:v", str(n), "-an", "-c:v", "libx264",
+        "-preset", "veryfast", "-crf", "10", "-bf", "0", "-g", "30", *COLOR, "-video_track_timescale", "30000", seg)
     got = probe_frames(seg)
-    if got != N: raise SystemExit(f"tramo {k} ({[os.path.basename(tl[i]['path'] or 'negro') for i in its]}): {got} cuadros en vez de {N}")
+    if got != n: raise SystemExit(f"tramo {k} ({[os.path.basename(tl[i]['path'] or 'negro') for i in its]}): {got} cuadros en vez de {n}")
     return seg
 with ThreadPoolExecutor(6) as ex: parts = list(ex.map(render, enumerate(pieces)))
 open(f"{tmp}/list.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
@@ -117,7 +134,7 @@ subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-
 
 # ---------- picture + sound ----------
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", pic, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy",
-                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", out], check=True)
+                *COLOR, out], check=True)
 shutil.rmtree(tmp)
 print(f"listo {out}: {total} cuadros ({total / FPS / 60:.2f} min), {len(pieces)} tramos ({len(tr)} disolvencias), "
       f"{len(placed)} sonidos colocados, pico {peak:.2f}")
