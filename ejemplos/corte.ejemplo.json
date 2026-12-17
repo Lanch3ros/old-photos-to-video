@@ -1,0 +1,97 @@
+{
+ "root": "~/album-proyecto",
+ "proyecto": "Aniversario - primer corte",
+ "dur_foto": 3.3,
+ "dur_clip": 5.5,
+ "saltar_fotos": [
+  19
+ ],
+ "foto_cierre": "seleccion-final/fotos/cierre.jpg",
+ "secciones": [
+  {
+   "titulo": "sec1_ellos",
+   "desde": 1,
+   "hasta": 19
+  },
+  {
+   "titulo": "sec2_familia",
+   "desde": 20,
+   "hasta": 47
+  },
+  {
+   "titulo": "sec3_anos",
+   "desde": 48,
+   "hasta": 54
+  }
+ ],
+ "mensajes": [
+  {
+   "id": "hija",
+   "name": "Ana",
+   "role": "",
+   "src": "~/album-proyecto/videos familia/Ana.mp4",
+   "completo": true
+  },
+  {
+   "id": "hijo",
+   "name": "Luis",
+   "role": "",
+   "src": "~/album-proyecto/videos familia/Luis.mov",
+   "completo": true
+  },
+  {
+   "id": "nieta",
+   "name": "Sofía",
+   "role": "",
+   "src": "~/album-proyecto/videos familia/Sofia.mp4",
+   "completo": true
+  }
+ ],
+ "musica": [
+  {
+   "id": "m1_intro",
+   "archivo": "musica/cancion-1.m4a",
+   "desde": 0.4,
+   "inicio": "intro",
+   "fin": "sec1",
+   "ajuste_fin": 1.5,
+   "fi": 0.3,
+   "fo": 3.0
+  },
+  {
+   "id": "m2_ellos",
+   "archivo": "musica/cancion-2.m4a",
+   "desde": 0,
+   "inicio": "sec1",
+   "ajuste_inicio": -1.0,
+   "fin": "sec2",
+   "ajuste_fin": 1.5,
+   "fi": 2.0,
+   "fo": 3.0
+  },
+  {
+   "id": "m3_familia",
+   "archivo": "musica/cancion-3.m4a",
+   "desde": 0,
+   "inicio": "sec2",
+   "ajuste_inicio": -1.0,
+   "fin": "conamor",
+   "ajuste_fin": 5.5,
+   "fi": 1.5,
+   "fo": 5.0
+  },
+  {
+   "id": "m4_cierre",
+   "archivo": "musica/cancion-1.m4a",
+   "desde": -1,
+   "fin_musica": 166.3,
+   "inicio": "cierre",
+   "ajuste_inicio": -0.5,
+   "fin": "fin",
+   "fi": 2.5,
+   "fo": 0
+  }
+ ],
+ "medios": "c1",
+ "evento": "Aniversario - primer corte"
+}

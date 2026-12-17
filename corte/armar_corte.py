@@ -1,7 +1,7 @@
 """Builds the first cut: renders message segments (1080p30, loudness-matched, vertical on blurred bg),
 lower thirds, then writes an FCPXML (1.11) for Final Cut Pro.
 Usage: armar_corte.py corte.json"""
-import sys, json, os, subprocess, re, glob, urllib.parse
+import sys, json, os, subprocess, re, glob, urllib.parse, math
 FPS = 30
 spec = json.load(open(sys.argv[1])); ROOT = os.path.expanduser(spec["root"]); C = f"{ROOT}/corte"; M = f"{C}/media"
 def run(*a, **k): return subprocess.run(list(a), check=True, capture_output=True, text=True, **k)
@@ -47,27 +47,46 @@ def breathe(a, b, sp, dur):
     # starts after the last word instead of fading it out
     a2 = max(0.0, a - PRE, min(a, prev + 0.15)); b2 = min(b + POST, max(b, nxt - 0.15))
     return round(a2, 2), round(b2, 2)
+def voice(src):   # where the voice detector (voz.py, Silero, local) hears someone in the recording; kept next to the transcripts
+    stem = os.path.splitext(os.path.basename(src))[0]; f = f"{ROOT}/mensajes/transcripciones/{stem}.voz.json"
+    if not os.path.exists(f):
+        out = run("uv","run","--offline","--python","3.12","--with","faster-whisper","python","-I",f"{C}/scripts/voz.py",src,
+                  env=dict(os.environ, HF_HUB_OFFLINE="1")).stdout
+        json.dump(json.loads(out)[src], open(f, "w"))
+    return [tuple(x) for x in json.load(open(f))]
 for m in spec["mensajes"]:
     if "slate" in m: continue
     src = os.path.expanduser(m["src"]); dur, w, h, _ = probe(src)
-    sp = speech(src); orig = m["segs"]; m["segs"] = []
-    for k, (a, b) in enumerate(orig):
-        a2, b2 = breathe(a, b, sp, dur)
-        # the last frame is held only when the recording ends too soon after the last word for the dissolve that follows
-        # (0.3 s inside a message, 0.5 s to the next one, 1 s into the closing) to start after it; otherwise it ends with the recording
-        d_next = 0.3 if k < len(orig) - 1 else (1.0 if m is spec["mensajes"][-1] else 0.5)
-        if b2 > dur and dur - b >= d_next / 2 + 0.25: b2 = round(dur, 2)
-        m["segs"].append((a2, b2))
-    print(m["id"], m["segs"], flush=True)
+    sp = speech(src)
+    if m.get("completo"):
+        # the whole recording, from its first frame to its last (17 dic). Only when someone speaks too close to the first or
+        # last frame for the dissolve there (0.5 s, 1 s into the closing) to miss the voice, that frame is held (with silence)
+        # before or after the recording: nothing of the recording is left out
+        vs = sorted(sp + voice(src)); first, last = vs[0][0], max(e for _, e in vs)
+        d_in, d_out = 0.5, (1.0 if m is spec["mensajes"][-1] else 0.5)
+        a = min(0.0, round(first - PRE, 2)) if first < d_in / 2 + 0.25 else 0.0
+        b = round(max(dur, last + POST), 2) if dur - last < d_out / 2 + 0.25 else dur
+        m["segs"] = [(a, b)]
+    else:
+        orig = m["segs"]; m["segs"] = []
+        for k, (a, b) in enumerate(orig):
+            a2, b2 = breathe(a, b, sp, dur)
+            # the last frame is held only when the recording ends too soon after the last word for the dissolve that follows
+            # (0.3 s inside a message, 0.5 s to the next one, 1 s into the closing) to start after it; otherwise it ends with the recording
+            d_next = 0.3 if k < len(orig) - 1 else (1.0 if m is spec["mensajes"][-1] else 0.5)
+            if b2 > dur and dur - b >= d_next / 2 + 0.25: b2 = round(dur, 2)
+            m["segs"].append((a2, b2))
+    print(m["id"], [(round(a, 2), round(b, 2)) for a, b in m["segs"]], f"(grabación {dur:.2f} s)", flush=True)
     m["_segs"] = []
     for k, (a, b) in enumerate(m["segs"]):
         dst = f"{MSG}/{m['id']}_{k+1}.mp4"
         a0, b0 = max(0, a-HANDLE), min(dur, b+HANDLE)
         pre, post = round(HANDLE-(a-a0), 3), round(HANDLE-(b0-b), 3)   # missing handle at the file's edges -> freeze frame + silence
         made = dict(src=src, a0=round(a0, 3), b0=round(b0, 3), pre=pre, post=post, fades=1, limiter=2, gain="tramo, medido tras el limitador")   # what the file was rendered with
+        if a < -0.01: print(f"   {m['id']}_{k+1}: hablan apenas empieza la grabación; primer cuadro congelado {-a:.2f} s antes", flush=True)
         if b > dur + 0.01: print(f"   {m['id']}_{k+1}: la grabación se acaba antes; último cuadro congelado {b - dur:.2f} s", flush=True)
         if not (os.path.exists(dst) and os.path.exists(dst + ".json") and json.load(open(dst + ".json")) == made):
-            g = gain_db(src, a, min(b, dur))
+            g = gain_db(src, max(a, 0), min(b, dur))
             if h > w:   # vertical: sharp video centered on a blurred, darkened copy
                 vf = ("[0:v]split[a][b];[a]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,"
                       "gblur=sigma=40,eq=brightness=-0.18[bg];[b]scale=-2:1080[fg];[bg][fg]overlay=(W-w)/2:0,")
@@ -88,7 +107,9 @@ for m in spec["mensajes"]:
                 "-af",af,"-ac","2","-t",f"{L:.3f}",
                 "-c:v","libx264","-crf","16","-preset","medium","-c:a","aac","-b:a","256k","-movflags","+faststart",dst)
             json.dump(made, open(dst + ".json", "w"))
-        m["_segs"].append((dst, a-a0+max(pre,0), b-a))   # file, in-point inside file, used length
+        # used length rounded UP to whole frames: rounded to the nearest one, the last fraction of a frame of a whole recording
+        # was left out (three of the messages); the frame more comes from the handle
+        m["_segs"].append((dst, a-a0+max(pre,0), math.ceil(round((b-a)*FPS, 3))/FPS))   # file, in-point inside file, used length
     print("mensaje", m["id"], flush=True)
 
 # lower thirds
@@ -204,7 +225,7 @@ for i, it in enumerate(spine):
     else:
         body.append(f'<gap name="{it["name"]}" offset="{T(t)}" start="3600s" duration="{T(it["dur"])}">' + "".join(inner) + '</gap>')
     t += it["dur"]
-X += ['<library>','<event name="Aniversario 60 años">',f'<project name="{spec["proyecto"]}">',
+X += ['<library>',f'<event name="{spec.get("evento", "Aniversario 60 años")}">',f'<project name="{spec["proyecto"]}">',
       f'<sequence format="r1" duration="{T(t)}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">','<spine>']
 X += body + ['</spine>','</sequence>','</project>','</event>','</library>','</fcpxml>']
 out = f"{C}/{spec['proyecto']}.fcpxml"; open(out, "w").write("\n".join(X))
