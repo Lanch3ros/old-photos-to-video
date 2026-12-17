@@ -6,7 +6,10 @@
 - nothing extra: one sound alone where the FCPXML has one sound, silence where it has none;
 - every voice complete: nobody speaking at a message's cuts or inside the dissolves around them (voice detector, voz.py);
 - no holes in the audio, and loudness of the music next to the voices.
+- colour: the file declares one colour encoding for all of it, and read the way a TV reads it (with that encoding, not
+  the one each piece may carry inside) every clip has the colours of its source;
 - with --final (the copy for the TV and WhatsApp): a cross dissolve at every transition of the FCPXML.
+Pictures are compared as RGB, each source read with the encoding it declares, as Final Cut reads it.
 Usage: uv run --offline --with numpy python -I verificar_corte.py <video.mp4> <corte.fcpxml> [--final]"""
 import sys, os, json, subprocess, re, urllib.parse
 import xml.etree.ElementTree as ET
@@ -26,10 +29,53 @@ def audio(path, ss=None, t=None, sr=SR):
     cmd += ["-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"]
     return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, dtype=np.float32).astype(np.float64)
 
+_info = {}
+def info(path):   # size, pixel format and the colour encoding the file declares for its video stream
+    if path not in _info:
+        _info[path] = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                                 "stream=width,height,pix_fmt,color_range,color_space,color_primaries,color_transfer",
+                                                 "-of", "json", path], capture_output=True, text=True).stdout)["streams"][0]
+    return _info[path]
+KR_KB = {"bt709": (0.2126, 0.0722), "bt601": (0.299, 0.114), "bt470bg": (0.299, 0.114), "smpte170m": (0.299, 0.114)}
+def encoding(path):   # (range, matrix) the stream declares; unstated: limited range, and BT.709 for HD, as a TV assumes
+    s = info(path)
+    r = "pc" if s.get("color_range") == "pc" or s["pix_fmt"].startswith("yuvj") else "tv"
+    m = s.get("color_space"); m = m if m in KR_KB else ("bt709" if s["width"] >= 1280 else "bt601")
+    return r, m
+def read(path, t, matrix=None):
+    """The picture at time t, full size, as planes R, G, B (and A for a title) in 0..255. The frame's own values are turned
+    into RGB here with the encoding the file declares for its whole stream: a source declares the one it is in, as Final
+    Cut reads it, and for the video under test that is what a TV goes by (it does not follow a piece that carries another
+    inside; ffmpeg would, so it is not left to ffmpeg, which also ignores a forced range on a full-range frame).
+    Times for an exact frame: a quarter frame early."""
+    s = info(path); H, W, pf = s["height"], s["width"], s["pix_fmt"]
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t, 0):.5f}", "-i", path, "-frames:v", "1", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True).stdout
+    if pf in ("yuv420p", "yuvj420p"):
+        if len(out) != H * W * 3 // 2: return None
+        q = H * W // 4; f = lambda o, n: np.frombuffer(out, np.uint8, n, o).astype(np.float64)
+        y = f(0, H * W).reshape(H, W); u, v = (f(H * W + i * q, q).reshape(H // 2, W // 2).repeat(2, 0).repeat(2, 1) for i in (0, 1)); a = None
+    elif pf == "yuva444p12le":
+        if len(out) != H * W * 8: return None
+        x = np.frombuffer(out, "<u2").reshape(4, H, W).astype(np.float64); y, u, v, a = x[0] / 16, x[1] / 16, x[2] / 16, x[3] * 255 / 4095
+    else: raise SystemExit(f"{path}: formato de imagen {pf} no previsto")
+    rng, m = encoding(path); kr, kb = KR_KB[matrix or m]
+    yn, cb, cr = ((y - 16) / 219, (u - 128) / 224, (v - 128) / 224) if rng == "tv" else (y / 255, (u - 128) / 255, (v - 128) / 255)
+    R = yn + 2 * (1 - kr) * cr; B = yn + 2 * (1 - kb) * cb; G = (yn - kr * R - kb * B) / (1 - kr - kb)
+    rgb = np.clip(np.stack([R, G, B]), 0, 1) * 255
+    return rgb if a is None else np.concatenate([rgb, a[None]])
+def small(x):   # block means down to 160x90: every pixel counts the same
+    C, H, W = x.shape
+    return x.reshape(C, 90, H // 90, 160, W // 160).mean(axis=(2, 4)).ravel()
 def frame(path, t):
-    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t, 0):.3f}", "-i", path, "-frames:v", "1",
-                          "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(out, dtype=np.uint8).astype(np.float64) if len(out) == 14400 else None
+    x = read(path, t); return None if x is None else small(x)
+def composite(host, ht, o_path, ot):   # a title (ProRes from rotulos.py: no matrix, made with ffmpeg's BT.601) over its picture
+    base = read(host, ht) if host else np.zeros((3, 1080, 1920))
+    o = read(o_path, ot, matrix="bt601")
+    if base is None or o is None or o.shape[1:] != base.shape[1:]: return None
+    a = o[3:] / 255
+    return small(a * o[:3] + (1 - a) * base)
+NPX = 160 * 90 * 3
 
 def ncc(a, b):
     a = a - a.mean(); b = b - b.mean(); d = np.sqrt((a * a).sum() * (b * b).sum())
@@ -73,41 +119,65 @@ dur_v = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format
 print(f"VIDEO {video}\n  duración {mm(dur_v)} ({dur_v:.2f} s) · FCPXML {mm(total)} ({total:.2f} s)")
 if abs(dur_v - total) > 0.15: problems.append(f"duración distinta ({dur_v - total:+.2f} s)")
 
+# ---------- colour encoding ----------
+def tags(path):
+    return json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                      "stream=color_range,color_space,color_primaries,color_transfer", "-of", "json", path],
+                                     capture_output=True, text=True).stdout)["streams"][0]
+dec = tags(video)
+kf = subprocess.run(["ffprobe", "-v", "error", "-skip_frame", "nokey", "-select_streams", "v:0", "-show_entries",
+                     "frame=color_range,color_space", "-of", "csv=p=0", video], capture_output=True, text=True).stdout.split()
+kinds = {}
+for k in kf: kinds[k] = kinds.get(k, 0) + 1
+want = f"{dec.get('color_range')},{dec.get('color_space')}"
+col_line = (f"  COLOR: el archivo declara {dec.get('color_space', '?')}, rango {dec.get('color_range', '?')} (primarios {dec.get('color_primaries', '?')}, "
+            f"transferencia {dec.get('color_transfer', '?')}); cuadros clave: " + ", ".join(f"{k} ×{v}" for k, v in kinds.items()))
+if set(kinds) != {want}:
+    problems.append(f"color: hay tramos con otra codificación por dentro ({', '.join(f'{k} ×{v}' for k, v in kinds.items() if k != want)}); "
+                    f"un TV los muestra con la del archivo ({want})")
+if "--final" in sys.argv[3:] and (dec.get("color_range"), dec.get("color_space"), dec.get("color_primaries"), dec.get("color_transfer")) != ("tv", "bt709", "bt709", "bt709"):
+    problems.append(f"color: la copia final debe declarar BT.709 con rango limitado (declara {want}, {dec.get('color_primaries')}, {dec.get('color_transfer')})")
+
 # ---------- picture ----------
+COL_MAX = 4.0   # mean difference from the source, of 255, read as a TV reads the file
 def under_overlay(t): return any(o["t"] - 0.2 <= t <= o["t"] + o["dur"] + 0.2 for o in overlays)
-bad_pic = []
+bad_pic, bad_col, col = [], [], []
 for it in items:
     if not it["path"]: continue
-    k = 0.5
-    t_mid = it["off"] + it["dur"] * k
+    nf = round(it["dur"] * 30)
     for k2 in (0.5, 0.85, 0.15):          # prefer a moment with no title on top
-        if not under_overlay(it["off"] + it["dur"] * k2): k = k2; t_mid = it["off"] + it["dur"] * k2; break
-    a, b = frame(video, t_mid), frame(it["path"], it["start"] + it["dur"] * k)
+        fi = int(nf * k2); t_mid = it["off"] + (fi - 0.25) / 30
+        if not under_overlay(t_mid): break
+    a, b = frame(video, t_mid), frame(it["path"], it["start"] + (fi - 0.25) / 30)
     score = ncc(a, b) if a is not None and b is not None else 0.0
     need = 0.5 if under_overlay(t_mid) else 0.9
     if score < need: bad_pic.append(f"{it['name']} en {mm(t_mid)} (parecido {score:.2f})")
+    elif not under_overlay(t_mid):
+        e = float(np.abs(a - b).mean()); col.append((e, it["name"]))
+        if e > COL_MAX: bad_col.append(f"{it['name']} en {mm(t_mid)} ({e:.1f})")
 print(f"  IMAGEN: {sum(1 for i in items if i['path']) - len(bad_pic)}/{sum(1 for i in items if i['path'])} clips en su lugar"
       + ("" if not bad_pic else "  · MAL: " + "; ".join(bad_pic[:6])))
 problems += [f"imagen: {b}" for b in bad_pic]
+print(col_line)
+if col:
+    es = sorted(e for e, _ in col); worst = max(col)
+    print(f"    {len(col) - len(bad_col)}/{len(col)} clips con los colores de su original, leídos como los lee un TV "
+          f"(diferencia media {es[len(es) // 2]:.1f}, la mayor {worst[0]:.1f} en {worst[1]}, de 255; máximo {COL_MAX:.0f})"
+          + ("" if not bad_col else "  · MAL: " + "; ".join(bad_col[:8]) + (f" y {len(bad_col) - 8} más" if len(bad_col) > 8 else "")))
+problems += [f"color: {b}" for b in bad_col]
 
 # ---------- titles ----------
-# ffmpeg composites the title over the clip underneath at full size: that is what the frame must look like.
+# the title over the clip underneath, composited at full size: that is what the frame must look like.
 # The test looks only where the title changes the picture, and the frame must be much closer to "with title" than to "without".
-def composite(host, ht, o_path, ot):
-    base = ["-ss", f"{max(ht, 0):.3f}", "-i", host] if host else ["-f", "lavfi", "-i", "color=black:s=1920x1080:r=30"]
-    out = subprocess.run(["ffmpeg", "-v", "error", *base, "-ss", f"{max(ot, 0):.3f}", "-i", o_path, "-filter_complex",
-                          "[0:v]scale=1920:1080,setsar=1[b];[1:v]scale=1920:1080[o];[b][o]overlay=format=auto,scale=160:90,format=gray",
-                          "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(out, dtype=np.uint8).astype(np.float64) if len(out) == 14400 else None
+def ov_path(o): return next(v for v in src.values() if v.endswith("/" + o["name"] + ".mov"))
 bad_ov = []; ov_notes = []
 for o in overlays:
-    t = o["t"] + min(1.5, o["dur"] / 2)
+    t = round((o["t"] + min(1.5, o["dur"] / 2)) * 30) / 30 - 0.25 / 30
     host = next(i for i in items if i["off"] <= t < i["off"] + i["dur"])
     ht = host["start"] + t - host["off"]
-    o_path = next(v for v in src.values() if v.endswith("/" + o["name"] + ".mov"))
     p_ = frame(video, t)
-    s_ = frame(host["path"], ht) if host["path"] else np.zeros(14400)
-    exp = composite(host["path"], ht, o_path, t - o["t"])
+    s_ = frame(host["path"], ht) if host["path"] else np.zeros(NPX)
+    exp = composite(host["path"], ht, ov_path(o), t - o["t"])
     mask = None if exp is None or s_ is None else np.abs(exp - s_) > 12
     if p_ is None or mask is None or mask.sum() < 20:
         bad_ov.append(f"{o['name']} en {mm(t)} (no se pudo revisar)"); continue
@@ -120,31 +190,31 @@ problems += [f"rótulo: {b}" for b in bad_ov]
 
 # ---------- dissolves (final copy only: the review copies have hard cuts) ----------
 # with --final, every transition of the FCPXML must be a cross dissolve in the video: at its middle frame the picture must be
-# the mix of the outgoing picture (running on into its handle) and the incoming one (from its handle), not either one alone
+# the mix of the outgoing picture (running on into its handle) and the incoming one (from its handle), not either one alone;
+# a title on screen there goes over both, as in Final Cut
 if "--final" in sys.argv[3:]:
-    black = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=1920x1080:r=30", "-frames:v", "1",
-                                          "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout,
-                          dtype=np.uint8).astype(np.float64)
-    def pic_at(it, t):   # the picture item `it` shows at timeline time t (also outside its own span, from its handles)
-        return frame(it["path"], it["start"] + t - it["off"]) if it["path"] else black
+    def pic_at(it, tf):   # the picture item `it` shows at the frame of timeline time tf (also outside its own span, from its handles)
+        q = 0.25 / 30; ht = it["start"] + tf - it["off"] - q          # read a quarter frame early; choose the title by the frame's own time
+        o = next((o for o in overlays if o["t"] - 1e-6 <= tf < o["t"] + o["dur"] - 1e-6), None)
+        if o: return composite(it["path"], ht, ov_path(o), tf - o["t"] - q)
+        return frame(it["path"], ht) if it["path"] else np.zeros(NPX)
     bad_tr, tr_notes, n_tr, unclear = [], [], 0, 0
     for el in root.find(".//spine"):
         if el.tag != "transition": continue
         n_tr += 1; t0, d = sec(el.get("offset")), sec(el.get("duration")); nd = round(d * 30)
         cut = min((i["off"] for i in items[1:]), key=lambda c: abs(c - (t0 + d / 2)))
         A = next(i for i in items if abs(i["off"] + i["dur"] - cut) < 1e-6); B = next(i for i in items if abs(i["off"] - cut) < 1e-6)
-        # middle frame j of the dissolve and what the incoming picture weighs there; read a quarter frame early, because
-        # ffmpeg drops a frame whose time is even slightly before the time asked for
-        j = nd // 2; t = t0 + (j - 0.25) / 30; w = (j + 0.5) / nd
-        got, pa, pb = frame(video, t), pic_at(A, t), pic_at(B, t)
+        # middle frame j of the dissolve and what the incoming picture weighs there (frame j of n: (j + 0.5) / n)
+        j = nd // 2; tf = t0 + j / 30; w = (j + 0.5) / nd
+        got, pa, pb = frame(video, tf - 0.25 / 30), pic_at(A, tf), pic_at(B, tf)
         if got is None or pa is None or pb is None: bad_tr.append(f"{mm(cut)} (no se pudo revisar)"); continue
         e_mix = float(np.abs(got - ((1 - w) * pa + w * pb)).mean()); e_a, e_b = float(np.abs(got - pa).mean()), float(np.abs(got - pb).mean())
-        tr_notes.append(f"{mm(cut)} {e_mix:.0f}/{min(e_a, e_b):.0f}")
-        if min(e_a, e_b) < 4: unclear += 1; continue      # both sides look alike there: a mix and a cut cannot be told apart
+        tr_notes.append(f"{mm(cut)} {e_mix:.1f}/{min(e_a, e_b):.0f}")
+        if float(np.abs(pa - pb).mean()) < 6: unclear += 1; continue   # both sides look alike there: a mix and a cut cannot be told apart
         if not (e_mix < 0.5 * min(e_a, e_b) and e_mix < 10):
             bad_tr.append(f"{A['name'] or 'negro'} → {B['name'] or 'negro'} en {mm(cut)} (con mezcla {e_mix:.0f}, sin mezcla {min(e_a, e_b):.0f})")
     print(f"  DISOLVENCIAS: {n_tr - len(bad_tr)}/{n_tr} en su lugar" + (f" ({unclear} donde las dos imágenes se parecen demasiado para distinguirlo)" if unclear else "")
-          + ("" if not bad_tr else "  · MAL: " + "; ".join(bad_tr[:8])))
+          + ("" if not bad_tr else "  · MAL: " + "; ".join(bad_tr[:8]) + (f" y {len(bad_tr) - 8} más" if len(bad_tr) > 8 else "")))
     print("    (diferencia del cuadro del medio con la mezcla esperada / con una sola imagen: " + ", ".join(tr_notes) + ")")
     problems += [f"disolvencia: {b}" for b in bad_tr]
 
