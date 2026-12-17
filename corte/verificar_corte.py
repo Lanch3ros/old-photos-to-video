@@ -1,0 +1,221 @@
+"""Checks a rendered video against the FCPXML it should match, so what gets reported is what is really in the file.
+- duration;
+- picture: for every clip of the main line, the frame at its midpoint must be that clip's frame;
+- titles: every connected title must be visible at its time;
+- sound: where every message and every music clip really sounds (waveform cross-correlation) vs where the FCPXML puts it;
+- nothing extra: one sound alone where the FCPXML has one sound, silence where it has none;
+- every voice complete: nobody speaking at a message's cuts or inside the dissolves around them (voice detector, voz.py);
+- no holes in the audio, and loudness of the music next to the voices.
+Usage: uv run --offline --with numpy python -I verificar_corte.py <video.mp4> <corte.fcpxml>"""
+import sys, os, json, subprocess, re, urllib.parse
+import xml.etree.ElementTree as ET
+import numpy as np
+
+SR = 4800   # 160 samples per video frame, so every frame time is a whole sample
+video, fcpxml = sys.argv[1], sys.argv[2]
+mm = lambda s: f"{int(s // 60)}:{s % 60:04.1f}"
+
+def sec(v):
+    if not v or v == "0s": return 0.0
+    m = re.fullmatch(r"(\d+)/(\d+)s", v)
+    return int(m.group(1)) / int(m.group(2)) if m else float(v[:-1])
+
+def audio(path, ss=None, t=None, sr=SR):
+    cmd = ["ffmpeg", "-v", "error"] + (["-ss", f"{ss:.6f}"] if ss is not None else []) + (["-t", f"{t:.6f}"] if t is not None else [])
+    cmd += ["-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"]
+    return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, dtype=np.float32).astype(np.float64)
+
+def frame(path, t):
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t, 0):.3f}", "-i", path, "-frames:v", "1",
+                          "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(out, dtype=np.uint8).astype(np.float64) if len(out) == 14400 else None
+
+def ncc(a, b):
+    a = a - a.mean(); b = b - b.mean(); d = np.sqrt((a * a).sum() * (b * b).sum())
+    return float((a * b).sum() / d) if d > 1e-9 else (1.0 if np.abs(a - b).max() < 1 else 0.0)
+
+def spec(x, n=256, h=128):          # short-time magnitude spectrum: what the sound contains, not the phase of its wave
+    k = (len(x) - n) // h + 1; idx = np.arange(n)[None, :] + h * np.arange(k)[:, None]
+    return np.abs(np.fft.rfft(x[idx] * np.hanning(n), axis=1))
+def spec_sim(x, y):
+    m = min(len(x), len(y)); X, Y = spec(x[:m]), spec(y[:m]); d = np.sqrt((X * X).sum() * (Y * Y).sum())
+    return float((X * Y).sum() / d) if d > 1e-12 else 0.0
+
+# ---------- what the FCPXML says (its own parser, independent of the builder) ----------
+root = ET.parse(fcpxml).getroot()
+src = {a.get("id"): urllib.parse.unquote(a.find("media-rep").get("src")[7:]) for a in root.iter("asset")}
+items, overlays, sounds = [], [], []
+for el in root.find(".//spine"):
+    if el.tag not in ("asset-clip", "gap"): continue
+    off, start, dur = sec(el.get("offset")), sec(el.get("start")), sec(el.get("duration"))
+    path = src[el.get("ref")] if el.tag == "asset-clip" else None
+    items.append(dict(name=el.get("name"), path=path, off=off, start=start, dur=dur))
+    if path and "/mensajes/" in path:
+        sounds.append(dict(kind="mensaje", name=el.get("name"), path=path, t=off, ins=start, dur=dur))
+    for c in el.findall("asset-clip"):
+        t = off + sec(c.get("offset")) - start
+        if c.get("lane") == "-1":
+            sounds.append(dict(kind="música", name=c.get("name"), path=src[c.get("ref")], t=t, ins=sec(c.get("start")), dur=sec(c.get("duration"))))
+        else:
+            overlays.append(dict(name=c.get("name"), t=t, dur=sec(c.get("duration"))))
+total = sum(i["dur"] for i in items)
+fades = []   # cross dissolves as (start, end) on the timeline: the sound of both sides fades there too
+for el in root.find(".//spine"):
+    if el.tag == "transition": fades.append((sec(el.get("offset")), sec(el.get("offset")) + sec(el.get("duration"))))
+def zone(c):  # where a voice must not be around the cut at time c: inside its dissolve, or right at a hard cut
+    z = next(((a, b) for a, b in fades if a - 0.01 <= c <= b + 0.01), None)
+    return (z[0] + TOL, z[1] - TOL, z[0]) if z else (c - 0.05, c + 0.05, None)
+problems = []
+
+dur_v = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
+                             capture_output=True, text=True).stdout)
+print(f"VIDEO {video}\n  duración {mm(dur_v)} ({dur_v:.2f} s) · FCPXML {mm(total)} ({total:.2f} s)")
+if abs(dur_v - total) > 0.15: problems.append(f"duración distinta ({dur_v - total:+.2f} s)")
+
+# ---------- picture ----------
+def under_overlay(t): return any(o["t"] - 0.2 <= t <= o["t"] + o["dur"] + 0.2 for o in overlays)
+bad_pic = []
+for it in items:
+    if not it["path"]: continue
+    k = 0.5
+    t_mid = it["off"] + it["dur"] * k
+    for k2 in (0.5, 0.85, 0.15):          # prefer a moment with no title on top
+        if not under_overlay(it["off"] + it["dur"] * k2): k = k2; t_mid = it["off"] + it["dur"] * k2; break
+    a, b = frame(video, t_mid), frame(it["path"], it["start"] + it["dur"] * k)
+    score = ncc(a, b) if a is not None and b is not None else 0.0
+    need = 0.5 if under_overlay(t_mid) else 0.9
+    if score < need: bad_pic.append(f"{it['name']} en {mm(t_mid)} (parecido {score:.2f})")
+print(f"  IMAGEN: {sum(1 for i in items if i['path']) - len(bad_pic)}/{sum(1 for i in items if i['path'])} clips en su lugar"
+      + ("" if not bad_pic else "  · MAL: " + "; ".join(bad_pic[:6])))
+problems += [f"imagen: {b}" for b in bad_pic]
+
+# ---------- titles ----------
+# ffmpeg composites the title over the clip underneath at full size: that is what the frame must look like.
+# The test looks only where the title changes the picture, and the frame must be much closer to "with title" than to "without".
+def composite(host, ht, o_path, ot):
+    base = ["-ss", f"{max(ht, 0):.3f}", "-i", host] if host else ["-f", "lavfi", "-i", "color=black:s=1920x1080:r=30"]
+    out = subprocess.run(["ffmpeg", "-v", "error", *base, "-ss", f"{max(ot, 0):.3f}", "-i", o_path, "-filter_complex",
+                          "[0:v]scale=1920:1080,setsar=1[b];[1:v]scale=1920:1080[o];[b][o]overlay=format=auto,scale=160:90,format=gray",
+                          "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(out, dtype=np.uint8).astype(np.float64) if len(out) == 14400 else None
+bad_ov = []; ov_notes = []
+for o in overlays:
+    t = o["t"] + min(1.5, o["dur"] / 2)
+    host = next(i for i in items if i["off"] <= t < i["off"] + i["dur"])
+    ht = host["start"] + t - host["off"]
+    o_path = next(v for v in src.values() if v.endswith("/" + o["name"] + ".mov"))
+    p_ = frame(video, t)
+    s_ = frame(host["path"], ht) if host["path"] else np.zeros(14400)
+    exp = composite(host["path"], ht, o_path, t - o["t"])
+    mask = None if exp is None or s_ is None else np.abs(exp - s_) > 12
+    if p_ is None or mask is None or mask.sum() < 20:
+        bad_ov.append(f"{o['name']} en {mm(t)} (no se pudo revisar)"); continue
+    e_with, e_without = float(np.abs(p_ - exp)[mask].mean()), float(np.abs(p_ - s_)[mask].mean())
+    ov_notes.append(f"{o['name']} {e_with:.0f}/{e_without:.0f}")
+    if not (e_with < 0.4 * e_without and e_with < 15): bad_ov.append(f"{o['name']} en {mm(t)} (con rótulo {e_with:.0f}, sin rótulo {e_without:.0f})")
+print(f"  RÓTULOS: {len(overlays) - len(bad_ov)}/{len(overlays)} visibles a su tiempo" + ("" if not bad_ov else "  · MAL: " + "; ".join(bad_ov)))
+print("    (diferencia del cuadro con lo esperado con rótulo / sin rótulo: " + ", ".join(ov_notes) + ")")
+problems += [f"rótulo: {b}" for b in bad_ov]
+
+# ---------- sound ----------
+pv = audio(video); n = len(pv)
+nfft = 1 << int(np.ceil(np.log2(n + SR * 4))); PV = np.fft.rfft(pv, nfft)
+cs = np.concatenate([[0], np.cumsum(pv ** 2)])
+def locate(chunk):
+    m = len(chunk); c = chunk - chunk.mean(); nc = np.sqrt((c ** 2).sum())
+    corr = np.fft.irfft(PV * np.conj(np.fft.rfft(c, nfft)), nfft)[: n - m + 1]
+    e = np.sqrt(np.maximum(cs[m:] - cs[:-m], 1e-12))[: n - m + 1]
+    v = corr / (e * nc); i = int(np.argmax(v)); return i / SR, float(v[i])
+CH = 3.0
+print("  SONIDO (dónde suena de verdad):")
+for s in sounds:
+    a = s["a"] = audio(s["path"], s["ins"], s["dur"])   # read straight through from the in-point, as an editor plays it
+    devs, elsewhere, checked = [], [], 0
+    for k in np.arange(0.0, max(s["dur"] - CH, 0.01), CH if s["kind"] == "música" else 6.0):
+        chunk = a[int(k * SR): int((k + CH) * SR)]
+        if len(chunk) < SR or np.sqrt((chunk ** 2).mean()) < 0.003: continue
+        a0, a1 = s["t"] + k, s["t"] + k + CH
+        if any(o is not s and o["t"] < a1 - 0.05 and o["t"] + o["dur"] > a0 + 0.05 for o in sounds): continue   # mixed with another sound on purpose
+        checked += 1; pos, score = locate(chunk)
+        if score > 0.8: (devs if abs(pos - (s["t"] + k)) < 0.25 else elsewhere).append(pos - (s["t"] + k))
+    ok = checked > 0 and len(devs) / checked >= 0.85 and (max(map(abs, devs)) if devs else 9) <= 0.1
+    note = f"{len(devs)}/{checked} trozos en su lugar, desfase {np.median(devs) * 1000:+.0f} ms" if devs else f"0/{checked} trozos en su lugar"
+    if elsewhere: note += f"  (corrido {np.median(elsewhere):+.1f} s en {len(elsewhere)} trozos)"
+    print(f"    {'OK ' if ok else 'MAL'} {s['kind']:8s} {s['name']:20s} {mm(s['t'])}–{mm(s['t'] + s['dur'])}  {note}")
+    if not ok: problems.append(f"sonido: {s['name']} ({note})")
+
+# ---------- nothing that should not be there ----------
+# where the FCPXML has one sound alone, the video must sound like that sound alone (no music under a voice, no music cut out);
+# where it has no sound at all, the video must be silent. 1 s is left out next to every other sound (transitions, fades).
+extra, alone, ALONE = [], [], 0.99
+for s in sounds:
+    pieces = [(s["t"] + 1.0, s["t"] + s["dur"] - 1.0)]
+    for o in sounds:
+        if o is s: continue
+        b0, b1 = o["t"] - 1.0, o["t"] + o["dur"] + 1.0
+        pieces = [q for x0, x1 in pieces for q in ([(x0, x1)] if b1 <= x0 or b0 >= x1 else [(x0, min(x1, b0)), (max(x0, b1), x1)]) if q[1] - q[0] > 0]
+    for x0, x1 in pieces:
+        if x1 - x0 < 2: continue
+        # compared as short-time spectra: a fraction of a millisecond off does not matter, a song under a voice or a song that stops does
+        i0, j0, m = round(x0 * SR), round((x0 - s["t"]) * SR), round((x1 - x0) * SR)
+        r = spec_sim(pv[i0: i0 + m], s["a"][j0: j0 + m])
+        alone.append(f"{s['name']} {r:.3f}")
+        if r < ALONE: extra.append(f"{mm(x0)}–{mm(x1)} debería oírse solo {s['name']} y se oye otra cosa (parecido {r:.3f})")
+busy = sorted((s["t"], s["t"] + s["dur"]) for s in sounds); quiet, cur = [], 0.0
+for a, b in busy:
+    if a > cur + 0.05: quiet.append((cur, a))
+    cur = max(cur, b)
+if total > cur + 0.05: quiet.append((cur, total))
+for a, b in quiet:
+    a, b = a + 0.3, b - 0.3
+    if b - a < 1: continue
+    x = pv[int(a * SR): int(b * SR)]; db = 20 * np.log10(max(np.sqrt((x ** 2).mean()), 1e-9))
+    if db > -50: extra.append(f"{mm(a)}–{mm(b)} debería haber silencio y suena algo ({db:.0f} dBFS)")
+print(f"  NADA DE MÁS: {'bien' if not extra else 'MAL: ' + '; '.join(extra)}"
+      f"  (silencio previsto: {', '.join(f'{mm(a)}–{mm(b)}' for a, b in quiet) or 'ninguno'})")
+print("    (parecido de cada tramo con su sonido solo, mínimo " + str(ALONE) + ": " + ", ".join(alone) + ")")
+problems += [f"sonido de más: {e}" for e in extra]
+
+# ---------- every voice complete ----------
+# measured with the voice detector (voz.py): no one may be speaking where a message starts or ends, nor inside the cross dissolve
+# around that cut, because the dissolve fades the voice out (or lets a piece of the next, unused sentence in)
+msg_items = [i for i in items if i["path"] and "/mensajes/" in i["path"]]
+env = dict(os.environ, HF_HUB_OFFLINE="1"); TOL = 0.08
+vz = json.loads(subprocess.run(["uv", "run", "--offline", "--python", "3.12", "--with", "faster-whisper", "python", "-I",
+                                os.path.join(os.path.dirname(os.path.abspath(__file__)), "voz.py"), *sorted({i["path"] for i in msg_items})],
+                               capture_output=True, text=True, check=True, env=env).stdout)
+cut_voice, voice_notes = [], []
+for it in msg_items:
+    sp = [(it["off"] + a - it["start"], it["off"] + b - it["start"]) for a, b in vz[it["path"]]]   # on the timeline
+    c_in, c_out = it["off"], it["off"] + it["dur"]
+    inside = [(a, b) for a, b in sp if b > c_in and a < c_out]
+    if inside: voice_notes.append(f"{it['name']} +{inside[0][0] - c_in:.2f}/-{c_out - inside[-1][1]:.2f}")
+    for c, what in ((c_in, "empieza"), (c_out, "termina")):
+        z0, z1, zs = zone(c)
+        for a, b in sp:
+            if a < z1 and b > z0:
+                cut_voice.append(f"{it['name']}: hay voz de {mm(a)} a {mm(b)} y el mensaje {what} en {mm(c)}"
+                                 + (f" (disolvencia {mm(zs)}–{mm(z1 + TOL)})" if zs is not None else " (corte seco)"))
+print(f"  VOCES COMPLETAS: {len(msg_items) - len({c.split(':')[0] for c in cut_voice})}/{len(msg_items)} tramos sin voz cortada"
+      + ("" if not cut_voice else "  · MAL: " + "; ".join(cut_voice)))
+print("    (margen entre el corte y la voz, al empezar/al terminar, en s: " + ", ".join(voice_notes) + ")")
+problems += [f"voz cortada: {c}" for c in cut_voice]
+
+# ---------- continuity and loudness ----------
+pk = [tuple(map(float, l.split(",")[:2])) for l in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+      "packet=pts_time,duration_time", "-of", "csv=p=0", video], capture_output=True, text=True).stdout.split()]
+holes = [(p[0] + p[1], q[0] - p[0] - p[1]) for p, q in zip(pk, pk[1:]) if q[0] - (p[0] + p[1]) > 0.03]
+print(f"  HUECOS EN EL AUDIO: {len(holes)}")
+if holes: problems.append(f"{len(holes)} huecos en el audio (primero en {mm(holes[0][0])})")
+def lufs(a, b):
+    err = subprocess.run(["ffmpeg", "-nostats", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}", "-i", video, "-vn", "-af", "ebur128", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", err)[-1])
+mus = [s for s in sounds if s["kind"] == "música"]; msg = [s for s in sounds if s["kind"] == "mensaje"]
+lm = [(s["name"], lufs(s["t"] + 2, s["t"] + s["dur"] - 2)) for s in mus if s["dur"] > 6]
+lv = lufs(msg[0]["t"], msg[-1]["t"] + msg[-1]["dur"]) if msg else None
+print("  VOLUMEN: " + ", ".join(f"{n} {v:.1f}" for n, v in lm) + (f" · mensajes {lv:.1f} LUFS" if lv else ""))
+for nme, v in lm:
+    if lv and not (lv - 6 <= v <= lv + 2): problems.append(f"volumen de {nme} ({v:.1f} LUFS frente a voces {lv:.1f})")
+print("RESULTADO:", "TODO BIEN" if not problems else "HAY PROBLEMAS:\n  - " + "\n  - ".join(problems))
+sys.exit(0 if not problems else 1)
