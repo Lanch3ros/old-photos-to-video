@@ -36,3 +36,23 @@ Antes de entregar cualquier video se corre el verificador. Solo se entrega si di
 - continuidad del audio y volumen de la música frente a las voces.
 
 Se probó contra copias dañadas a propósito y las detecta. La primera vez que se corrió, encontró cuatro finales cortados que nadie había notado.
+
+## Quinto y sexto corte (17 dic): mensajes completos
+- Se pidió **todos los mensajes completos**, sin importar la duración. En `corte.json` cada mensaje lleva `"completo": true` en vez de `segs`, y se usa la grabación entera, del primer al último cuadro.
+- Solo cuando alguien habla a menos de 0,5 s del borde (0,75 s antes del cierre) se congela el primer o el último cuadro, con silencio, fuera de la grabación.
+- El largo de cada tramo se redondea hacia arriba a cuadros enteros: antes se perdía una fracción de cuadro al final.
+- Nueva revisión **GRABACIONES COMPLETAS**: la línea cubre toda la grabación, y el sonido de la grabación original coincide con el del video en tramos de 2 s.
+
+## Exportar sin el menú Compartir
+`render_final.py` arma un máster 1080p casi sin pérdida con las mismas disolvencias del FCPXML, y `exportar_final.py` saca dos copias:
+- **TV**: H.264 High@4.1 1080p30 a ~9 Mbps, AAC 256k, BT.709.
+- **WhatsApp**: 720p con la tasa calculada para quedar por debajo de ~100 MB.
+
+Si prefieres exportar desde Final Cut (ProRes 422), `exportar_final.py` también funciona con ese máster. Después se verifica con `verificar_corte.py <video> <fcpxml> --final`.
+
+### Lecciones
+1. **Tres codificaciones de color**: fotos en rango completo BT.601, clips de IA en rango limitado BT.601, videos del celular en rango limitado BT.709. Si se juntan tal cual, ffmpeg lee bien cada tramo, pero un TV usa la codificación del comienzo para todo el archivo. Todo se convierte a BT.709 limitado pasando por RGB de 16 bits (error de 0,1–0,2 de 255).
+2. En el ffmpeg usado, el `N` del filtro `blend` empieza en 1 y no en 0, y eso adelantaba un cuadro cada disolvencia. `render_final.py` lo mide al arrancar.
+3. `setparams` e `in_range` no cambian cómo ffmpeg lee un cuadro de rango completo. Por eso el verificador convierte él mismo de YUV a RGB con la codificación que declara el archivo, como hace un TV.
+
+Revisiones nuevas del verificador: **COLOR** (una sola codificación en todo el archivo, y cada clip con los colores de su original, máximo 4 de 255) y **DISOLVENCIAS** (con `--final`: el cuadro del medio de cada transición es la mezcla esperada). Se probaron con casos que deben fallar: una vista previa con cortes secos falla todas las disolvencias.
