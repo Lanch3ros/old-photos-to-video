@@ -201,6 +201,56 @@ print(f"  VOCES COMPLETAS: {len(msg_items) - len({c.split(':')[0] for c in cut_v
 print("    (margen entre el corte y la voz, al empezar/al terminar, en s: " + ", ".join(voice_notes) + ")")
 problems += [f"voz cortada: {c}" for c in cut_voice]
 
+# ---------- every recording whole ----------
+# where corte.json marks a message "completo" (17 dic), the main line must play its recording from the first frame to the
+# last. Which part of which recording each message file holds comes from the file's sidecar (.json); then the recording's own
+# sound is compared, 2 s at a time, with what the video plays there (outside the dissolves and away from any other sound)
+cj = os.path.join(os.path.dirname(os.path.abspath(fcpxml)), "corte.json")
+want = {m["id"]: m for m in json.load(open(cj))["mensajes"] if "id" in m} if os.path.exists(cj) else {}
+cover = {}
+for it in msg_items:
+    if not os.path.exists(it["path"] + ".json"): continue
+    mk = json.load(open(it["path"] + ".json")); r_in = mk["a0"] + it["start"] - max(mk["pre"], 0)
+    cover.setdefault(mk["src"], []).append((r_in, r_in + it["dur"], it))
+whole_bad, whole_notes = [], []
+for srcf, cv in cover.items():
+    mid = os.path.basename(cv[0][2]["path"]).rsplit("_", 1)[0]
+    sd = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", srcf],
+                              capture_output=True, text=True).stdout)
+    cv.sort(key=lambda x: x[0]); gaps, cur = [], 0.0
+    for r0, r1, _ in cv:
+        if r0 > cur + 0.01: gaps.append((cur, r0))
+        cur = max(cur, r1)
+    if cur < sd - 0.01: gaps.append((cur, sd))
+    sa = audio(srcf); sims, lo_m, hi_m = [], None, None
+    for r0, r1, it in cv:
+        c_in, c_out = it["off"], it["off"] + it["dur"]
+        zi, zo = zone(c_in), zone(c_out)
+        lo, hi = max(0.0, r0 + zi[1] + TOL - c_in), min(len(sa) / SR, r0 + (zo[2] if zo[2] is not None else zo[0]) - c_in)
+        for o in sounds:   # away from any other sound (the music that fades out as the first message starts)
+            if o["path"] == it["path"]: continue
+            o0, o1 = o["t"] - 0.05 - c_in + r0, o["t"] + o["dur"] + 0.05 - c_in + r0
+            if o0 <= lo < o1: lo = o1
+            if o0 < hi <= o1: hi = o0
+        if hi - lo < 2: continue
+        lo_m, hi_m = lo if lo_m is None else min(lo_m, lo), hi if hi_m is None else max(hi_m, hi)
+        for w in sorted(set(list(np.arange(lo, hi - 2.0, 2.0)) + [hi - 2.0])):
+            x = sa[int(w * SR): int((w + 2) * SR)]
+            if np.sqrt((x ** 2).mean()) < 0.01: continue   # near silence: nothing to compare
+            p0 = int(round((c_in + w - r0) * SR)); sims.append(spec_sim(x, pv[p0: p0 + len(x)]))
+    smin = min(sims) if sims else None
+    whole_notes.append(f"{mid} {cv[0][0]:+.2f}…{cv[-1][1]:.2f} de {sd:.2f} s"
+                       + (f", medido {lo_m:.1f}–{hi_m:.1f} s: parecido mín {smin:.3f}" if smin is not None else ""))
+    if gaps and want.get(mid, {}).get("completo"):
+        whole_bad.append(f"{mid}: falta " + ", ".join(f"{a:.2f}–{b:.2f} s" for a, b in gaps) + f" de la grabación ({sd:.2f} s)")
+    if smin is None or smin < 0.9:
+        whole_bad.append(f"{mid}: lo que suena no es su grabación" + (f" (parecido {smin:.3f})" if smin is not None else " (no se pudo medir)"))
+n_want = sum(1 for m in want.values() if m.get("completo"))
+print(f"  GRABACIONES COMPLETAS: {len(cover) - len({b.split(':')[0] for b in whole_bad})}/{len(cover)} grabaciones bien"
+      + (f" ({n_want} marcadas completas en corte.json)" if n_want else "") + ("" if not whole_bad else "  · MAL: " + "; ".join(whole_bad)))
+print("    (parte de cada grabación que va en la línea, y su sonido frente al del video: " + "; ".join(whole_notes) + ")")
+problems += [f"grabación: {b}" for b in whole_bad]
+
 # ---------- continuity and loudness ----------
 pk = [tuple(map(float, l.split(",")[:2])) for l in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
       "packet=pts_time,duration_time", "-of", "csv=p=0", video], capture_output=True, text=True).stdout.split()]
