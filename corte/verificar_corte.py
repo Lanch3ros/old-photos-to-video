@@ -6,7 +6,8 @@
 - nothing extra: one sound alone where the FCPXML has one sound, silence where it has none;
 - every voice complete: nobody speaking at a message's cuts or inside the dissolves around them (voice detector, voz.py);
 - no holes in the audio, and loudness of the music next to the voices.
-Usage: uv run --offline --with numpy python -I verificar_corte.py <video.mp4> <corte.fcpxml>"""
+- with --final (the copy for the TV and WhatsApp): a cross dissolve at every transition of the FCPXML.
+Usage: uv run --offline --with numpy python -I verificar_corte.py <video.mp4> <corte.fcpxml> [--final]"""
 import sys, os, json, subprocess, re, urllib.parse
 import xml.etree.ElementTree as ET
 import numpy as np
@@ -116,6 +117,36 @@ for o in overlays:
 print(f"  RÓTULOS: {len(overlays) - len(bad_ov)}/{len(overlays)} visibles a su tiempo" + ("" if not bad_ov else "  · MAL: " + "; ".join(bad_ov)))
 print("    (diferencia del cuadro con lo esperado con rótulo / sin rótulo: " + ", ".join(ov_notes) + ")")
 problems += [f"rótulo: {b}" for b in bad_ov]
+
+# ---------- dissolves (final copy only: the review copies have hard cuts) ----------
+# with --final, every transition of the FCPXML must be a cross dissolve in the video: at its middle frame the picture must be
+# the mix of the outgoing picture (running on into its handle) and the incoming one (from its handle), not either one alone
+if "--final" in sys.argv[3:]:
+    black = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=1920x1080:r=30", "-frames:v", "1",
+                                          "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout,
+                          dtype=np.uint8).astype(np.float64)
+    def pic_at(it, t):   # the picture item `it` shows at timeline time t (also outside its own span, from its handles)
+        return frame(it["path"], it["start"] + t - it["off"]) if it["path"] else black
+    bad_tr, tr_notes, n_tr, unclear = [], [], 0, 0
+    for el in root.find(".//spine"):
+        if el.tag != "transition": continue
+        n_tr += 1; t0, d = sec(el.get("offset")), sec(el.get("duration")); nd = round(d * 30)
+        cut = min((i["off"] for i in items[1:]), key=lambda c: abs(c - (t0 + d / 2)))
+        A = next(i for i in items if abs(i["off"] + i["dur"] - cut) < 1e-6); B = next(i for i in items if abs(i["off"] - cut) < 1e-6)
+        # middle frame j of the dissolve and what the incoming picture weighs there; read a quarter frame early, because
+        # ffmpeg drops a frame whose time is even slightly before the time asked for
+        j = nd // 2; t = t0 + (j - 0.25) / 30; w = (j + 0.5) / nd
+        got, pa, pb = frame(video, t), pic_at(A, t), pic_at(B, t)
+        if got is None or pa is None or pb is None: bad_tr.append(f"{mm(cut)} (no se pudo revisar)"); continue
+        e_mix = float(np.abs(got - ((1 - w) * pa + w * pb)).mean()); e_a, e_b = float(np.abs(got - pa).mean()), float(np.abs(got - pb).mean())
+        tr_notes.append(f"{mm(cut)} {e_mix:.0f}/{min(e_a, e_b):.0f}")
+        if min(e_a, e_b) < 4: unclear += 1; continue      # both sides look alike there: a mix and a cut cannot be told apart
+        if not (e_mix < 0.5 * min(e_a, e_b) and e_mix < 10):
+            bad_tr.append(f"{A['name'] or 'negro'} → {B['name'] or 'negro'} en {mm(cut)} (con mezcla {e_mix:.0f}, sin mezcla {min(e_a, e_b):.0f})")
+    print(f"  DISOLVENCIAS: {n_tr - len(bad_tr)}/{n_tr} en su lugar" + (f" ({unclear} donde las dos imágenes se parecen demasiado para distinguirlo)" if unclear else "")
+          + ("" if not bad_tr else "  · MAL: " + "; ".join(bad_tr[:8])))
+    print("    (diferencia del cuadro del medio con la mezcla esperada / con una sola imagen: " + ", ".join(tr_notes) + ")")
+    problems += [f"disolvencia: {b}" for b in bad_tr]
 
 # ---------- sound ----------
 pv = audio(video); n = len(pv)
