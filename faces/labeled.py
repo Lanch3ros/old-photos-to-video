@@ -16,7 +16,7 @@ for fn in files:
     for r in fr:
         m = M[(fn, r["face"])]
         lab = m["label"]
-        col = (0, 200, 0) if lab.startswith(("abuel", "child")) else (0, 0, 255) if lab == "no-fam" else (160, 160, 160)
+        col = (0, 200, 0) if lab.startswith(("grand", "child")) else (0, 0, 255) if lab == "no-fam" else (160, 160, 160)
         x1, y1, x2, y2 = [int(float(r[k]) * sc) for k in ("x1", "y1", "x2", "y2")]
         cv2.rectangle(img, (x1, y1), (x2, y2), col, 2)
         if lab not in ("small",):

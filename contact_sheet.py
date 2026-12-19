@@ -327,7 +327,7 @@ header{position:sticky;top:0;z-index:5;background:#111;padding:8px 12px;display:
 <div id="grid"></div>
 <div id="view"><img id="big" alt=""><div id="info"></div></div>
 <script>
-const CH = {1: "Ellos", 2: "Familia", 3: "Nietos", 4: "Hoy"};
+const CH = {1: "Couple", 2: "Family", 3: "Grandchildren", 4: "Today"};
 const TARGET = {1: 18, 2: 22, 3: 15, 4: 5, A: 15, C: 5};
 const FIX = ["large", "overlap", "strip", "edge"];
 let items = [], tags = {}, list = [], filter = "all", cur = 0, mode = "grid";
@@ -395,8 +395,8 @@ function counts() {
   }
   const part = (k, label) => `<span class="${n[k] === TARGET[k] ? "done" : n[k] > TARGET[k] ? "over" : ""}">` +
     `${label} ${n[k]}/${TARGET[k]}</span>`;
-  document.getElementById("counts").innerHTML = part(1, "Ellos") + part(2, "Familia") + part(3, "Nietos") +
-    part(4, "Hoy") + part("A", "A") + part("C", "C") + `<span>chosen ${chosen}</span><span>rejected ${rejected}</span>`;
+  document.getElementById("counts").innerHTML = part(1, "Couple") + part(2, "Family") + part(3, "Grandchildren") +
+    part(4, "Today") + part("A", "A") + part("C", "C") + `<span>chosen ${chosen}</span><span>rejected ${rejected}</span>`;
 }
 
 function mark(scroll) {
