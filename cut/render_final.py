@@ -1,6 +1,6 @@
 """Final video of the cut, 1080p30, WITH the cross dissolves of the FCPXML (the review copies of preview.py have hard cuts).
 Built from _timeline.json like preview.py, so everything lands where the FCPXML puts it. Made because the export cannot
-come out of Final Cut here: its Share menu is blocked for Claude (17 dic).
+come out of Final Cut when it is driven by a script (its Share menu needs a person).
 - picture: the timeline is cut at every item edge and every dissolve edge, and each piece is rendered to exactly its frame
   count: one item alone, or the dissolve between two items, where, as in Final Cut, the outgoing item runs on into its handle
   after its out point and the incoming one starts in its handle before its in point (a gap is black: fade to or from black);
@@ -9,19 +9,19 @@ come out of Final Cut here: its Share menu is blocked for Claude (17 dic).
 - colour: every source is turned into one encoding, BT.709 limited range, and the file says so. The sources come in three
   (photos: full range, BT.601; intro and Flow clips: limited, BT.601; messages: limited, BT.709). Left as they came, each
   piece keeps its own: ffmpeg reads every piece right, but a TV takes the encoding declared at the start for the whole
-  file, and would show the photos with the wrong contrast (17 dic). The conversion goes through 16-bit RGB: measured
+  file, and would show the photos with the wrong contrast. The conversion goes through 16-bit RGB: measured
   against the source, the difference is 0.1-0.2 of 255, against 0.7 converting YUV to YUV directly;
 - sound: one track in memory; a message's sound also runs into the dissolves on both sides, with equal-power (+3 dB) fades
   over them, like Final Cut's audio crossfade; the music as in the review copy;
 - out: a near-lossless master (H.264 CRF 10, PCM 24-bit .mov) to make the TV and WhatsApp copies from (export_final.py).
-Usage: uv run --offline --with numpy python -I render_final.py <corte dir> <master.mov>"""
+Usage: uv run --offline --with numpy python -I render_final.py <cut dir> <master.mov>"""
 import sys, json, subprocess, os, tempfile, shutil
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 C, out = sys.argv[1], sys.argv[2]
 FPS, SR = 30, 48000; SPF = SR // FPS          # audio samples per video frame
-tl = json.load(open(f"{C}/scripts/_timeline.json"))
+tl = json.load(open(f"{C}/_timeline.json"))
 tmp = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(out)))
 def run(*a): return subprocess.run(list(a), check=True, capture_output=True)
 def probe_frames(p):
@@ -42,14 +42,14 @@ for i, it in enumerate(tl):
     c0 = tr[i][1] if i in tr else pos[i]
     c1 = tr[i + 1][0] if i + 1 in tr else pos[i] + it["dur"]
     if c1 > c0: pieces.append((c0, c1, [i]))
-assert pieces[0][0] == 0 and pieces[-1][1] == total and all(a[1] == b[0] for a, b in zip(pieces, pieces[1:])), "los tramos no cubren la línea"
+assert pieces[0][0] == 0 and pieces[-1][1] == total and all(a[1] == b[0] for a, b in zip(pieces, pieces[1:])), "the pieces do not cover the timeline"
 nframes = {it["path"]: probe_frames(it["path"]) for it in tl if it["path"]}
 for S, E, its in pieces:   # every frame read must exist in its file (the handles)
     for i in its:
         if not tl[i]["path"]: continue
         f0, f1 = tl[i]["start"] + S - pos[i], tl[i]["start"] + E - 1 - pos[i]
         if f0 < 0 or f1 >= nframes[tl[i]["path"]]:
-            raise SystemExit(f"{os.path.basename(tl[i]['path'])}: no tiene cuadros {f0}–{f1} (tiene {nframes[tl[i]['path']]})")
+            raise SystemExit(f"{os.path.basename(tl[i]['path'])}: has no frames {f0}–{f1} (it has {nframes[tl[i]['path']]})")
 
 # ---------- picture ----------
 TAGS = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
@@ -58,7 +58,7 @@ VF = ("format=gbrp16le,scale=1920:1080:force_original_aspect_ratio=decrease:out_
       f"pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,{TAGS}")
 # the titles (ProRes 4444 from titles.py) carry no matrix: ffmpeg made them from RGB with its default, BT.601
 OVF = f"scale=1920:1080:in_color_matrix=bt601:in_range=tv,format=gbrap16le,scale=out_color_matrix=bt709:out_range=tv,format=yuva444p,{TAGS}"
-def first_n():   # the blend filter's N on its first frame: 0 in its documentation, 1 in the ffmpeg in use here (17 dic)
+def first_n():   # the blend filter's N on its first frame: 0 in its documentation, 1 in the ffmpeg this was made with
     o = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=16x16:r=30:d=0.2", "-f", "lavfi", "-i",
                         "color=black:s=16x16:r=30:d=0.2", "-filter_complex", "[0:v]format=gray[a];[1:v]format=gray[b];"
                         "[a][b]blend=all_expr='N*10',format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
@@ -91,14 +91,14 @@ def render(job):
     run("ffmpeg", "-y", "-v", "error", *inp, "-filter_complex", fc, "-map", "[out]", "-frames:v", str(n), "-an", "-c:v", "libx264",
         "-preset", "veryfast", "-crf", "10", "-bf", "0", "-g", "30", *COLOR, "-video_track_timescale", "30000", seg)
     got = probe_frames(seg)
-    if got != n: raise SystemExit(f"tramo {k} ({[os.path.basename(tl[i]['path'] or 'negro') for i in its]}): {got} cuadros en vez de {n}")
+    if got != n: raise SystemExit(f"piece {k} ({[os.path.basename(tl[i]['path'] or 'black') for i in its]}): {got} frames instead of {n}")
     return seg
 with ThreadPoolExecutor(6) as ex: parts = list(ex.map(render, enumerate(pieces)))
 open(f"{tmp}/list.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
-pic = f"{tmp}/imagen.mp4"
+pic = f"{tmp}/picture.mp4"
 run("ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", f"{tmp}/list.txt", "-c", "copy", pic)
 got = probe_frames(pic)
-if got != total: raise SystemExit(f"la imagen unida tiene {got} cuadros en vez de {total}")
+if got != total: raise SystemExit(f"the joined picture has {got} frames instead of {total}")
 
 # ---------- sound ----------
 mix = np.zeros((total * SPF, 2), dtype=np.float32)
@@ -128,7 +128,7 @@ for i, it in enumerate(tl):
             placed.append(os.path.basename(c["path"]))
 peak = float(np.abs(mix).max())
 if peak > 0.99: mix *= 0.99 / peak
-wav = f"{tmp}/sonido.wav"
+wav = f"{tmp}/sound.wav"
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s24le", wav],
                input=mix.tobytes(), check=True)
 
@@ -136,5 +136,5 @@ subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", pic, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy",
                 *COLOR, out], check=True)
 shutil.rmtree(tmp)
-print(f"listo {out}: {total} cuadros ({total / FPS / 60:.2f} min), {len(pieces)} tramos ({len(tr)} disolvencias), "
-      f"{len(placed)} sonidos colocados, pico {peak:.2f}")
+print(f"done {out}: {total} frames ({total / FPS / 60:.2f} min), {len(pieces)} pieces ({len(tr)} dissolves), "
+      f"{len(placed)} sounds placed, peak {peak:.2f}")

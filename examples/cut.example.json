@@ -1,97 +1,97 @@
 {
- "root": "~/album-proyecto",
- "proyecto": "Aniversario - primer corte",
- "dur_foto": 3.3,
+ "root": "~/album-project",
+ "project": "Anniversary - first cut",
+ "photo_dur": 3.3,
  "dur_clip": 5.5,
- "saltar_fotos": [
+ "skip_photos": [
   19
  ],
- "foto_cierre": "seleccion-final/fotos/cierre.jpg",
- "secciones": [
+ "closing_photo": "final-selection/photos/closing.jpg",
+ "sections": [
   {
-   "titulo": "sec1_ellos",
-   "desde": 1,
-   "hasta": 19
+   "title": "sec1_couple",
+   "from": 1,
+   "to": 19
   },
   {
-   "titulo": "sec2_familia",
-   "desde": 20,
-   "hasta": 47
+   "title": "sec2_family",
+   "from": 20,
+   "to": 47
   },
   {
-   "titulo": "sec3_anos",
-   "desde": 48,
-   "hasta": 54
+   "title": "sec3_years",
+   "from": 48,
+   "to": 54
   }
  ],
- "mensajes": [
+ "messages": [
   {
-   "id": "hija",
+   "id": "daughter",
    "name": "Ana",
    "role": "",
-   "src": "~/album-proyecto/videos familia/Ana.mp4",
-   "completo": true
+   "src": "~/album-project/family-videos/Ana.mp4",
+   "full": true
   },
   {
-   "id": "hijo",
+   "id": "child",
    "name": "Luis",
    "role": "",
-   "src": "~/album-proyecto/videos familia/Luis.mov",
-   "completo": true
+   "src": "~/album-project/family-videos/Luis.mov",
+   "full": true
   },
   {
-   "id": "nieta",
+   "id": "granddaughter",
    "name": "Sofía",
    "role": "",
-   "src": "~/album-proyecto/videos familia/Sofia.mp4",
-   "completo": true
+   "src": "~/album-project/family-videos/Sofia.mp4",
+   "full": true
   }
  ],
- "musica": [
+ "music": [
   {
    "id": "m1_intro",
-   "archivo": "musica/cancion-1.m4a",
-   "desde": 0.4,
-   "inicio": "intro",
-   "fin": "sec1",
-   "ajuste_fin": 1.5,
+   "file": "music/song-1.m4a",
+   "from": 0.4,
+   "start": "intro",
+   "end": "sec1",
+   "end_trim": 1.5,
    "fi": 0.3,
    "fo": 3.0
   },
   {
-   "id": "m2_ellos",
-   "archivo": "musica/cancion-2.m4a",
-   "desde": 0,
-   "inicio": "sec1",
-   "ajuste_inicio": -1.0,
-   "fin": "sec2",
-   "ajuste_fin": 1.5,
+   "id": "m2_couple",
+   "file": "music/song-2.m4a",
+   "from": 0,
+   "start": "sec1",
+   "start_trim": -1.0,
+   "end": "sec2",
+   "end_trim": 1.5,
    "fi": 2.0,
    "fo": 3.0
   },
   {
-   "id": "m3_familia",
-   "archivo": "musica/cancion-3.m4a",
-   "desde": 0,
-   "inicio": "sec2",
-   "ajuste_inicio": -1.0,
-   "fin": "conamor",
-   "ajuste_fin": 5.5,
+   "id": "m3_family",
+   "file": "music/song-3.m4a",
+   "from": 0,
+   "start": "sec2",
+   "start_trim": -1.0,
+   "end": "messages",
+   "end_trim": 5.5,
    "fi": 1.5,
    "fo": 5.0
   },
   {
-   "id": "m4_cierre",
-   "archivo": "musica/cancion-1.m4a",
-   "desde": -1,
-   "fin_musica": 166.3,
-   "inicio": "cierre",
-   "ajuste_inicio": -0.5,
-   "fin": "fin",
+   "id": "m4_closing",
+   "file": "music/song-1.m4a",
+   "from": -1,
+   "music_end": 166.3,
+   "start": "closing",
+   "start_trim": -0.5,
+   "end": "end",
    "fi": 2.5,
    "fo": 0
   }
  ],
- "medios": "c1",
- "evento": "Aniversario - primer corte"
+ "media": "c1",
+ "event": "Anniversary - first cut"
 }

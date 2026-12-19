@@ -3,15 +3,15 @@ and conforms the animated AI clips to 1080p30. Usage: render_photos.py <project 
 import sys, os, glob, subprocess, csv
 from concurrent.futures import ThreadPoolExecutor
 root = sys.argv[1]
-fotos = sorted(glob.glob(f"{root}/seleccion-final/fotos/*.jpg"))
-out = f"{root}/corte/media"
+photos = sorted(glob.glob(f"{root}/final-selection/photos/*.jpg"))
+out = f"{root}/cut/media"
 BG = "0x120e0c"; FPS = 30; DUR = 5.0; N = int(DUR*FPS)
 moves = [  # (zoom start, zoom end, x drift, y drift) as fractions; alternate so it doesn't feel mechanical
     (1.00, 1.08, 0, 0), (1.08, 1.00, 0, 0), (1.02, 1.08, 0.015, 0), (1.06, 1.00, -0.015, 0),
     (1.00, 1.07, 0, -0.012), (1.07, 1.01, 0, 0.012)]
-def foto(i_f):
+def photo(i_f):
     i, f = i_f
-    dst = f"{out}/fotos/{os.path.basename(f)[:-4]}.mp4"
+    dst = f"{out}/photos/{os.path.basename(f)[:-4]}.mp4"
     if os.path.exists(dst): return
     z0, z1, dx, dy = moves[i % len(moves)]
     z = f"({z0}+({z1}-{z0})*on/{N-1})"
@@ -28,6 +28,6 @@ def clip(f):
     subprocess.run(["ffmpeg","-y","-v","error","-i",f,"-vf",f"fps={FPS},format=yuv420p","-an",
                     "-c:v","libx264","-crf","14","-preset","medium","-movflags","+faststart",dst], check=True)
 with ThreadPoolExecutor(6) as ex:
-    list(ex.map(foto, enumerate(fotos)))
+    list(ex.map(photo, enumerate(photos)))
     list(ex.map(clip, sorted(glob.glob(f"{root}/animated/final-1080p/*.mp4"))))
-print("fotos", len(glob.glob(f"{out}/fotos/*.mp4")), "clips", len(glob.glob(f"{out}/clips/*.mp4")))
+print("photos", len(glob.glob(f"{out}/photos/*.mp4")), "clips", len(glob.glob(f"{out}/clips/*.mp4")))

@@ -30,4 +30,4 @@ with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(wa))) as tm
        "-movflags", "+faststart", wa)
 for f in (tv, wa):
     size = os.path.getsize(f)
-    print(f"{f}: {size / 1e6:.1f} MB ({size / 2**20:.1f} MiB), {size * 8 / dur / 1e6:.2f} Mbps en total")
+    print(f"{f}: {size / 1e6:.1f} MB ({size / 2**20:.1f} MiB), {size * 8 / dur / 1e6:.2f} Mbps in all")

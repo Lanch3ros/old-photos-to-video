@@ -4,8 +4,8 @@
 - sound: one track built in memory, every message and every music clip added at its exact sample position
   (no per-piece audio, which is what shifted the music and the voices in the first version of this script);
 - colour: every source turned into BT.709 limited range, as render_final.py does: the sources come in three encodings, and
-  a phone or a TV reads the whole file with the one declared at its start (until 17 dic the photos were shown that way).
-Usage: uv run --offline --with numpy python -I preview.py <corte dir> <out.mp4> [<celular.mp4>]
+  a phone or a TV reads the whole file with the one declared at its start (the photos were once shown with the wrong one).
+Usage: uv run --offline --with numpy python -I preview.py <cut dir> <out.mp4> [<phone.mp4>]
 Then check the result with verify_cut.py."""
 import sys, json, subprocess, os, tempfile, shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +13,7 @@ import numpy as np
 
 C, out = sys.argv[1], sys.argv[2]; phone = sys.argv[3] if len(sys.argv) > 3 else None
 FPS, SR = 30, 48000; SPF = SR // FPS          # audio samples per video frame
-tl = json.load(open(f"{C}/scripts/_timeline.json"))
+tl = json.load(open(f"{C}/_timeline.json"))
 tmp = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(out)))
 def run(*a): return subprocess.run(list(a), check=True, capture_output=True)
 def has_audio(p):
@@ -52,14 +52,14 @@ def render(i):
     run("ffmpeg", "-y", "-v", "error", *inp, "-filter_complex", fc, "-map", "[out]", "-frames:v", str(N), "-an", "-c:v", "libx264",
         "-preset", "veryfast", "-crf", "20", "-bf", "0", "-g", "30", *COLOR, "-video_track_timescale", "30000", seg)
     got = nb_frames(seg)
-    if got != N: raise SystemExit(f"segmento {i} ({it['path']}): {got} cuadros en vez de {N}")
+    if got != N: raise SystemExit(f"segment {i} ({it['path']}): {got} frames instead of {N}")
     return seg
 with ThreadPoolExecutor(6) as ex: parts = list(ex.map(render, range(len(tl))))
 open(f"{tmp}/list.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
-pic = f"{tmp}/imagen.mp4"
+pic = f"{tmp}/picture.mp4"
 run("ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", f"{tmp}/list.txt", "-c", "copy", pic)
 got = nb_frames(pic)
-if got != total: raise SystemExit(f"la imagen unida tiene {got} cuadros en vez de {total}")
+if got != total: raise SystemExit(f"the joined picture has {got} frames instead of {total}")
 
 # ---------- sound ----------
 mix = np.zeros((total * SPF, 2), dtype=np.float32)
@@ -85,7 +85,7 @@ for i, it in enumerate(tl):
             placed.append((os.path.basename(c["path"]), at / SR))
 peak = float(np.abs(mix).max())
 if peak > 0.99: mix *= 0.99 / peak
-wav = f"{tmp}/sonido.wav"
+wav = f"{tmp}/sound.wav"
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s16le", wav],
                input=mix.tobytes(), check=True)
 
@@ -99,4 +99,4 @@ if phone:   # two passes so the size stays under the 30 MiB the phone delivery a
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out, *common, "-pass", "2", "-c:a", "aac", "-b:a", "80k",
                     "-movflags", "+faststart", phone], check=True)
 shutil.rmtree(tmp)
-print(f"listo {out} ({total / FPS / 60:.2f} min, {len(placed)} sonidos colocados, pico {peak:.2f})")
+print(f"done {out} ({total / FPS / 60:.2f} min, {len(placed)} sounds placed, peak {peak:.2f})")

@@ -10,7 +10,7 @@
   the one each piece may carry inside) every clip has the colours of its source;
 - with --final (the copy for the TV and WhatsApp): a cross dissolve at every transition of the FCPXML.
 Pictures are compared as RGB, each source read with the encoding it declares, as Final Cut reads it.
-Usage: uv run --offline --with numpy python -I verify_cut.py <video.mp4> <corte.fcpxml> [--final]"""
+Usage: uv run --offline --with numpy python -I verify_cut.py <video.mp4> <cut.fcpxml> [--final]"""
 import sys, os, json, subprocess, re, urllib.parse
 import xml.etree.ElementTree as ET
 import numpy as np
@@ -58,7 +58,7 @@ def read(path, t, matrix=None):
     elif pf == "yuva444p12le":
         if len(out) != H * W * 8: return None
         x = np.frombuffer(out, "<u2").reshape(4, H, W).astype(np.float64); y, u, v, a = x[0] / 16, x[1] / 16, x[2] / 16, x[3] * 255 / 4095
-    else: raise SystemExit(f"{path}: formato de imagen {pf} no previsto")
+    else: raise SystemExit(f"{path}: unexpected pixel format {pf}")
     rng, m = encoding(path); kr, kb = KR_KB[matrix or m]
     yn, cb, cr = ((y - 16) / 219, (u - 128) / 224, (v - 128) / 224) if rng == "tv" else (y / 255, (u - 128) / 255, (v - 128) / 255)
     R = yn + 2 * (1 - kr) * cr; B = yn + 2 * (1 - kb) * cb; G = (yn - kr * R - kb * B) / (1 - kr - kb)
@@ -97,12 +97,12 @@ for el in root.find(".//spine"):
     off, start, dur = sec(el.get("offset")), sec(el.get("start")), sec(el.get("duration"))
     path = src[el.get("ref")] if el.tag == "asset-clip" else None
     items.append(dict(name=el.get("name"), path=path, off=off, start=start, dur=dur))
-    if path and "/mensajes/" in path:
-        sounds.append(dict(kind="mensaje", name=el.get("name"), path=path, t=off, ins=start, dur=dur))
+    if path and "/messages/" in path:
+        sounds.append(dict(kind="message", name=el.get("name"), path=path, t=off, ins=start, dur=dur))
     for c in el.findall("asset-clip"):
         t = off + sec(c.get("offset")) - start
         if c.get("lane") == "-1":
-            sounds.append(dict(kind="música", name=c.get("name"), path=src[c.get("ref")], t=t, ins=sec(c.get("start")), dur=sec(c.get("duration"))))
+            sounds.append(dict(kind="music", name=c.get("name"), path=src[c.get("ref")], t=t, ins=sec(c.get("start")), dur=sec(c.get("duration"))))
         else:
             overlays.append(dict(name=c.get("name"), t=t, dur=sec(c.get("duration"))))
 total = sum(i["dur"] for i in items)
@@ -116,8 +116,8 @@ problems = []
 
 dur_v = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
                              capture_output=True, text=True).stdout)
-print(f"VIDEO {video}\n  duración {mm(dur_v)} ({dur_v:.2f} s) · FCPXML {mm(total)} ({total:.2f} s)")
-if abs(dur_v - total) > 0.15: problems.append(f"duración distinta ({dur_v - total:+.2f} s)")
+print(f"VIDEO {video}\n  length {mm(dur_v)} ({dur_v:.2f} s) · FCPXML {mm(total)} ({total:.2f} s)")
+if abs(dur_v - total) > 0.15: problems.append(f"length differs ({dur_v - total:+.2f} s)")
 
 # ---------- colour encoding ----------
 def tags(path):
@@ -130,13 +130,13 @@ kf = subprocess.run(["ffprobe", "-v", "error", "-skip_frame", "nokey", "-select_
 kinds = {}
 for k in kf: kinds[k] = kinds.get(k, 0) + 1
 want = f"{dec.get('color_range')},{dec.get('color_space')}"
-col_line = (f"  COLOR: el archivo declara {dec.get('color_space', '?')}, rango {dec.get('color_range', '?')} (primarios {dec.get('color_primaries', '?')}, "
-            f"transferencia {dec.get('color_transfer', '?')}); cuadros clave: " + ", ".join(f"{k} ×{v}" for k, v in kinds.items()))
+col_line = (f"  COLOUR: the file declares {dec.get('color_space', '?')}, range {dec.get('color_range', '?')} (primaries {dec.get('color_primaries', '?')}, "
+            f"transfer {dec.get('color_transfer', '?')}); key frames: " + ", ".join(f"{k} ×{v}" for k, v in kinds.items()))
 if set(kinds) != {want}:
-    problems.append(f"color: hay tramos con otra codificación por dentro ({', '.join(f'{k} ×{v}' for k, v in kinds.items() if k != want)}); "
-                    f"un TV los muestra con la del archivo ({want})")
+    problems.append(f"colour: some pieces carry another encoding inside ({', '.join(f'{k} ×{v}' for k, v in kinds.items() if k != want)}); "
+                    f"a TV shows them with the file's ({want})")
 if "--final" in sys.argv[3:] and (dec.get("color_range"), dec.get("color_space"), dec.get("color_primaries"), dec.get("color_transfer")) != ("tv", "bt709", "bt709", "bt709"):
-    problems.append(f"color: la copia final debe declarar BT.709 con rango limitado (declara {want}, {dec.get('color_primaries')}, {dec.get('color_transfer')})")
+    problems.append(f"colour: the final copy must declare BT.709, limited range (it declares {want}, {dec.get('color_primaries')}, {dec.get('color_transfer')})")
 
 # ---------- picture ----------
 COL_MAX = 4.0   # mean difference from the source, of 255, read as a TV reads the file
@@ -151,20 +151,20 @@ for it in items:
     a, b = frame(video, t_mid), frame(it["path"], it["start"] + (fi - 0.25) / 30)
     score = ncc(a, b) if a is not None and b is not None else 0.0
     need = 0.5 if under_overlay(t_mid) else 0.9
-    if score < need: bad_pic.append(f"{it['name']} en {mm(t_mid)} (parecido {score:.2f})")
+    if score < need: bad_pic.append(f"{it['name']} at {mm(t_mid)} (similarity {score:.2f})")
     elif not under_overlay(t_mid):
         e = float(np.abs(a - b).mean()); col.append((e, it["name"]))
-        if e > COL_MAX: bad_col.append(f"{it['name']} en {mm(t_mid)} ({e:.1f})")
-print(f"  IMAGEN: {sum(1 for i in items if i['path']) - len(bad_pic)}/{sum(1 for i in items if i['path'])} clips en su lugar"
-      + ("" if not bad_pic else "  · MAL: " + "; ".join(bad_pic[:6])))
-problems += [f"imagen: {b}" for b in bad_pic]
+        if e > COL_MAX: bad_col.append(f"{it['name']} at {mm(t_mid)} ({e:.1f})")
+print(f"  PICTURE: {sum(1 for i in items if i['path']) - len(bad_pic)}/{sum(1 for i in items if i['path'])} clips in place"
+      + ("" if not bad_pic else "  · WRONG: " + "; ".join(bad_pic[:6])))
+problems += [f"picture: {b}" for b in bad_pic]
 print(col_line)
 if col:
     es = sorted(e for e, _ in col); worst = max(col)
-    print(f"    {len(col) - len(bad_col)}/{len(col)} clips con los colores de su original, leídos como los lee un TV "
-          f"(diferencia media {es[len(es) // 2]:.1f}, la mayor {worst[0]:.1f} en {worst[1]}, de 255; máximo {COL_MAX:.0f})"
-          + ("" if not bad_col else "  · MAL: " + "; ".join(bad_col[:8]) + (f" y {len(bad_col) - 8} más" if len(bad_col) > 8 else "")))
-problems += [f"color: {b}" for b in bad_col]
+    print(f"    {len(col) - len(bad_col)}/{len(col)} clips with the colours of their source, read as a TV reads them "
+          f"(median difference {es[len(es) // 2]:.1f}, largest {worst[0]:.1f} in {worst[1]}, of 255; limit {COL_MAX:.0f})"
+          + ("" if not bad_col else "  · WRONG: " + "; ".join(bad_col[:8]) + (f" and {len(bad_col) - 8} more" if len(bad_col) > 8 else "")))
+problems += [f"colour: {b}" for b in bad_col]
 
 # ---------- titles ----------
 # the title over the clip underneath, composited at full size: that is what the frame must look like.
@@ -180,13 +180,13 @@ for o in overlays:
     exp = composite(host["path"], ht, ov_path(o), t - o["t"])
     mask = None if exp is None or s_ is None else np.abs(exp - s_) > 12
     if p_ is None or mask is None or mask.sum() < 20:
-        bad_ov.append(f"{o['name']} en {mm(t)} (no se pudo revisar)"); continue
+        bad_ov.append(f"{o['name']} at {mm(t)} (could not be checked)"); continue
     e_with, e_without = float(np.abs(p_ - exp)[mask].mean()), float(np.abs(p_ - s_)[mask].mean())
     ov_notes.append(f"{o['name']} {e_with:.0f}/{e_without:.0f}")
-    if not (e_with < 0.4 * e_without and e_with < 15): bad_ov.append(f"{o['name']} en {mm(t)} (con rótulo {e_with:.0f}, sin rótulo {e_without:.0f})")
-print(f"  RÓTULOS: {len(overlays) - len(bad_ov)}/{len(overlays)} visibles a su tiempo" + ("" if not bad_ov else "  · MAL: " + "; ".join(bad_ov)))
-print("    (diferencia del cuadro con lo esperado con rótulo / sin rótulo: " + ", ".join(ov_notes) + ")")
-problems += [f"rótulo: {b}" for b in bad_ov]
+    if not (e_with < 0.4 * e_without and e_with < 15): bad_ov.append(f"{o['name']} at {mm(t)} (with title {e_with:.0f}, without title {e_without:.0f})")
+print(f"  TITLES: {len(overlays) - len(bad_ov)}/{len(overlays)} visible at their time" + ("" if not bad_ov else "  · WRONG: " + "; ".join(bad_ov)))
+print("    (difference of the frame from what is expected with title / without title: " + ", ".join(ov_notes) + ")")
+problems += [f"title: {b}" for b in bad_ov]
 
 # ---------- dissolves (final copy only: the review copies have hard cuts) ----------
 # with --final, every transition of the FCPXML must be a cross dissolve in the video: at its middle frame the picture must be
@@ -207,16 +207,16 @@ if "--final" in sys.argv[3:]:
         # middle frame j of the dissolve and what the incoming picture weighs there (frame j of n: (j + 0.5) / n)
         j = nd // 2; tf = t0 + j / 30; w = (j + 0.5) / nd
         got, pa, pb = frame(video, tf - 0.25 / 30), pic_at(A, tf), pic_at(B, tf)
-        if got is None or pa is None or pb is None: bad_tr.append(f"{mm(cut)} (no se pudo revisar)"); continue
+        if got is None or pa is None or pb is None: bad_tr.append(f"{mm(cut)} (could not be checked)"); continue
         e_mix = float(np.abs(got - ((1 - w) * pa + w * pb)).mean()); e_a, e_b = float(np.abs(got - pa).mean()), float(np.abs(got - pb).mean())
         tr_notes.append(f"{mm(cut)} {e_mix:.1f}/{min(e_a, e_b):.0f}")
         if float(np.abs(pa - pb).mean()) < 6: unclear += 1; continue   # both sides look alike there: a mix and a cut cannot be told apart
         if not (e_mix < 0.5 * min(e_a, e_b) and e_mix < 10):
-            bad_tr.append(f"{A['name'] or 'negro'} → {B['name'] or 'negro'} en {mm(cut)} (con mezcla {e_mix:.0f}, sin mezcla {min(e_a, e_b):.0f})")
-    print(f"  DISOLVENCIAS: {n_tr - len(bad_tr)}/{n_tr} en su lugar" + (f" ({unclear} donde las dos imágenes se parecen demasiado para distinguirlo)" if unclear else "")
-          + ("" if not bad_tr else "  · MAL: " + "; ".join(bad_tr[:8]) + (f" y {len(bad_tr) - 8} más" if len(bad_tr) > 8 else "")))
-    print("    (diferencia del cuadro del medio con la mezcla esperada / con una sola imagen: " + ", ".join(tr_notes) + ")")
-    problems += [f"disolvencia: {b}" for b in bad_tr]
+            bad_tr.append(f"{A['name'] or 'black'} → {B['name'] or 'black'} at {mm(cut)} (with mix {e_mix:.0f}, without mix {min(e_a, e_b):.0f})")
+    print(f"  DISSOLVES: {n_tr - len(bad_tr)}/{n_tr} in place" + (f" ({unclear} where both pictures look too alike to tell)" if unclear else "")
+          + ("" if not bad_tr else "  · WRONG: " + "; ".join(bad_tr[:8]) + (f" and {len(bad_tr) - 8} more" if len(bad_tr) > 8 else "")))
+    print("    (difference of the middle frame from the expected mix / from one picture alone: " + ", ".join(tr_notes) + ")")
+    problems += [f"dissolve: {b}" for b in bad_tr]
 
 # ---------- sound ----------
 pv = audio(video); n = len(pv)
@@ -228,11 +228,11 @@ def locate(chunk):
     e = np.sqrt(np.maximum(cs[m:] - cs[:-m], 1e-12))[: n - m + 1]
     v = corr / (e * nc); i = int(np.argmax(v)); return i / SR, float(v[i])
 CH = 3.0
-print("  SONIDO (dónde suena de verdad):")
+print("  SOUND (where it really plays):")
 for s in sounds:
     a = s["a"] = audio(s["path"], s["ins"], s["dur"])   # read straight through from the in-point, as an editor plays it
     devs, elsewhere, checked = [], [], 0
-    for k in np.arange(0.0, max(s["dur"] - CH, 0.01), CH if s["kind"] == "música" else 6.0):
+    for k in np.arange(0.0, max(s["dur"] - CH, 0.01), CH if s["kind"] == "music" else 6.0):
         chunk = a[int(k * SR): int((k + CH) * SR)]
         if len(chunk) < SR or np.sqrt((chunk ** 2).mean()) < 0.003: continue
         a0, a1 = s["t"] + k, s["t"] + k + CH
@@ -240,10 +240,10 @@ for s in sounds:
         checked += 1; pos, score = locate(chunk)
         if score > 0.8: (devs if abs(pos - (s["t"] + k)) < 0.25 else elsewhere).append(pos - (s["t"] + k))
     ok = checked > 0 and len(devs) / checked >= 0.85 and (max(map(abs, devs)) if devs else 9) <= 0.1
-    note = f"{len(devs)}/{checked} trozos en su lugar, desfase {np.median(devs) * 1000:+.0f} ms" if devs else f"0/{checked} trozos en su lugar"
-    if elsewhere: note += f"  (corrido {np.median(elsewhere):+.1f} s en {len(elsewhere)} trozos)"
-    print(f"    {'OK ' if ok else 'MAL'} {s['kind']:8s} {s['name']:20s} {mm(s['t'])}–{mm(s['t'] + s['dur'])}  {note}")
-    if not ok: problems.append(f"sonido: {s['name']} ({note})")
+    note = f"{len(devs)}/{checked} chunks in place, offset {np.median(devs) * 1000:+.0f} ms" if devs else f"0/{checked} chunks in place"
+    if elsewhere: note += f"  (shifted {np.median(elsewhere):+.1f} s in {len(elsewhere)} chunks)"
+    print(f"    {'OK   ' if ok else 'WRONG'} {s['kind']:8s} {s['name']:20s} {mm(s['t'])}–{mm(s['t'] + s['dur'])}  {note}")
+    if not ok: problems.append(f"sound: {s['name']} ({note})")
 
 # ---------- nothing that should not be there ----------
 # where the FCPXML has one sound alone, the video must sound like that sound alone (no music under a voice, no music cut out);
@@ -261,7 +261,7 @@ for s in sounds:
         i0, j0, m = round(x0 * SR), round((x0 - s["t"]) * SR), round((x1 - x0) * SR)
         r = spec_sim(pv[i0: i0 + m], s["a"][j0: j0 + m])
         alone.append(f"{s['name']} {r:.3f}")
-        if r < ALONE: extra.append(f"{mm(x0)}–{mm(x1)} debería oírse solo {s['name']} y se oye otra cosa (parecido {r:.3f})")
+        if r < ALONE: extra.append(f"{mm(x0)}–{mm(x1)} only {s['name']} should be heard and something else is (similarity {r:.3f})")
 busy = sorted((s["t"], s["t"] + s["dur"]) for s in sounds); quiet, cur = [], 0.0
 for a, b in busy:
     if a > cur + 0.05: quiet.append((cur, a))
@@ -271,16 +271,16 @@ for a, b in quiet:
     a, b = a + 0.3, b - 0.3
     if b - a < 1: continue
     x = pv[int(a * SR): int(b * SR)]; db = 20 * np.log10(max(np.sqrt((x ** 2).mean()), 1e-9))
-    if db > -50: extra.append(f"{mm(a)}–{mm(b)} debería haber silencio y suena algo ({db:.0f} dBFS)")
-print(f"  NADA DE MÁS: {'bien' if not extra else 'MAL: ' + '; '.join(extra)}"
-      f"  (silencio previsto: {', '.join(f'{mm(a)}–{mm(b)}' for a, b in quiet) or 'ninguno'})")
-print("    (parecido de cada tramo con su sonido solo, mínimo " + str(ALONE) + ": " + ", ".join(alone) + ")")
-problems += [f"sonido de más: {e}" for e in extra]
+    if db > -50: extra.append(f"{mm(a)}–{mm(b)} should be silent and something plays ({db:.0f} dBFS)")
+print(f"  NOTHING EXTRA: {'good' if not extra else 'WRONG: ' + '; '.join(extra)}"
+      f"  (planned silence: {', '.join(f'{mm(a)}–{mm(b)}' for a, b in quiet) or 'none'})")
+print("    (similarity of each stretch with its sound alone, minimum " + str(ALONE) + ": " + ", ".join(alone) + ")")
+problems += [f"extra sound: {e}" for e in extra]
 
 # ---------- every voice complete ----------
 # measured with the voice detector (vad.py): no one may be speaking where a message starts or ends, nor inside the cross dissolve
 # around that cut, because the dissolve fades the voice out (or lets a piece of the next, unused sentence in)
-msg_items = [i for i in items if i["path"] and "/mensajes/" in i["path"]]
+msg_items = [i for i in items if i["path"] and "/messages/" in i["path"]]
 env = dict(os.environ, HF_HUB_OFFLINE="1"); TOL = 0.08
 vz = json.loads(subprocess.run(["uv", "run", "--offline", "--python", "3.12", "--with", "faster-whisper", "python", "-I",
                                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "vad.py"), *sorted({i["path"] for i in msg_items})],
@@ -291,23 +291,23 @@ for it in msg_items:
     c_in, c_out = it["off"], it["off"] + it["dur"]
     inside = [(a, b) for a, b in sp if b > c_in and a < c_out]
     if inside: voice_notes.append(f"{it['name']} +{inside[0][0] - c_in:.2f}/-{c_out - inside[-1][1]:.2f}")
-    for c, what in ((c_in, "empieza"), (c_out, "termina")):
+    for c, what in ((c_in, "starts"), (c_out, "ends")):
         z0, z1, zs = zone(c)
         for a, b in sp:
             if a < z1 and b > z0:
-                cut_voice.append(f"{it['name']}: hay voz de {mm(a)} a {mm(b)} y el mensaje {what} en {mm(c)}"
-                                 + (f" (disolvencia {mm(zs)}–{mm(z1 + TOL)})" if zs is not None else " (corte seco)"))
-print(f"  VOCES COMPLETAS: {len(msg_items) - len({c.split(':')[0] for c in cut_voice})}/{len(msg_items)} tramos sin voz cortada"
-      + ("" if not cut_voice else "  · MAL: " + "; ".join(cut_voice)))
-print("    (margen entre el corte y la voz, al empezar/al terminar, en s: " + ", ".join(voice_notes) + ")")
-problems += [f"voz cortada: {c}" for c in cut_voice]
+                cut_voice.append(f"{it['name']}: a voice from {mm(a)} to {mm(b)} and the message {what} at {mm(c)}"
+                                 + (f" (dissolve {mm(zs)}–{mm(z1 + TOL)})" if zs is not None else " (hard cut)"))
+print(f"  VOICES WHOLE: {len(msg_items) - len({c.split(':')[0] for c in cut_voice})}/{len(msg_items)} pieces with no voice cut"
+      + ("" if not cut_voice else "  · WRONG: " + "; ".join(cut_voice)))
+print("    (room between the cut and the voice, at the start/at the end, in s: " + ", ".join(voice_notes) + ")")
+problems += [f"voice cut: {c}" for c in cut_voice]
 
 # ---------- every recording whole ----------
-# where corte.json marks a message "completo" (17 dic), the main line must play its recording from the first frame to the
+# where cut.json marks a message "full", the main line must play its recording from the first frame to the
 # last. Which part of which recording each message file holds comes from the file's sidecar (.json); then the recording's own
 # sound is compared, 2 s at a time, with what the video plays there (outside the dissolves and away from any other sound)
-cj = os.path.join(os.path.dirname(os.path.abspath(fcpxml)), "corte.json")
-want = {m["id"]: m for m in json.load(open(cj))["mensajes"] if "id" in m} if os.path.exists(cj) else {}
+cj = os.path.join(os.path.dirname(os.path.abspath(fcpxml)), "cut.json")
+want = {m["id"]: m for m in json.load(open(cj))["messages"] if "id" in m} if os.path.exists(cj) else {}
 cover = {}
 for it in msg_items:
     if not os.path.exists(it["path"] + ".json"): continue
@@ -340,33 +340,33 @@ for srcf, cv in cover.items():
             if np.sqrt((x ** 2).mean()) < 0.01: continue   # near silence: nothing to compare
             p0 = int(round((c_in + w - r0) * SR)); sims.append(spec_sim(x, pv[p0: p0 + len(x)]))
     smin = min(sims) if sims else None
-    whole_notes.append(f"{mid} {cv[0][0]:+.2f}…{cv[-1][1]:.2f} de {sd:.2f} s"
-                       + (f", medido {lo_m:.1f}–{hi_m:.1f} s: parecido mín {smin:.3f}" if smin is not None else ""))
-    if gaps and want.get(mid, {}).get("completo"):
-        whole_bad.append(f"{mid}: falta " + ", ".join(f"{a:.2f}–{b:.2f} s" for a, b in gaps) + f" de la grabación ({sd:.2f} s)")
+    whole_notes.append(f"{mid} {cv[0][0]:+.2f}…{cv[-1][1]:.2f} of {sd:.2f} s"
+                       + (f", measured {lo_m:.1f}–{hi_m:.1f} s: min similarity {smin:.3f}" if smin is not None else ""))
+    if gaps and want.get(mid, {}).get("full"):
+        whole_bad.append(f"{mid}: missing " + ", ".join(f"{a:.2f}–{b:.2f} s" for a, b in gaps) + f" of the recording ({sd:.2f} s)")
     if smin is None or smin < 0.9:
-        whole_bad.append(f"{mid}: lo que suena no es su grabación" + (f" (parecido {smin:.3f})" if smin is not None else " (no se pudo medir)"))
-n_want = sum(1 for m in want.values() if m.get("completo"))
-print(f"  GRABACIONES COMPLETAS: {len(cover) - len({b.split(':')[0] for b in whole_bad})}/{len(cover)} grabaciones bien"
-      + (f" ({n_want} marcadas completas en corte.json)" if n_want else "") + ("" if not whole_bad else "  · MAL: " + "; ".join(whole_bad)))
-print("    (parte de cada grabación que va en la línea, y su sonido frente al del video: " + "; ".join(whole_notes) + ")")
-problems += [f"grabación: {b}" for b in whole_bad]
+        whole_bad.append(f"{mid}: what plays is not its recording" + (f" (similarity {smin:.3f})" if smin is not None else " (could not be measured)"))
+n_want = sum(1 for m in want.values() if m.get("full"))
+print(f"  RECORDINGS WHOLE: {len(cover) - len({b.split(':')[0] for b in whole_bad})}/{len(cover)} recordings right"
+      + (f" ({n_want} marked full in cut.json)" if n_want else "") + ("" if not whole_bad else "  · WRONG: " + "; ".join(whole_bad)))
+print("    (part of each recording on the main line, and its sound against the video's: " + "; ".join(whole_notes) + ")")
+problems += [f"recording: {b}" for b in whole_bad]
 
 # ---------- continuity and loudness ----------
 pk = [tuple(map(float, l.split(",")[:2])) for l in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
       "packet=pts_time,duration_time", "-of", "csv=p=0", video], capture_output=True, text=True).stdout.split()]
 holes = [(p[0] + p[1], q[0] - p[0] - p[1]) for p, q in zip(pk, pk[1:]) if q[0] - (p[0] + p[1]) > 0.03]
-print(f"  HUECOS EN EL AUDIO: {len(holes)}")
-if holes: problems.append(f"{len(holes)} huecos en el audio (primero en {mm(holes[0][0])})")
+print(f"  AUDIO GAPS: {len(holes)}")
+if holes: problems.append(f"{len(holes)} gaps in the audio (first at {mm(holes[0][0])})")
 def lufs(a, b):
     err = subprocess.run(["ffmpeg", "-nostats", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}", "-i", video, "-vn", "-af", "ebur128", "-f", "null", "-"],
                          capture_output=True, text=True).stderr
     return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", err)[-1])
-mus = [s for s in sounds if s["kind"] == "música"]; msg = [s for s in sounds if s["kind"] == "mensaje"]
+mus = [s for s in sounds if s["kind"] == "music"]; msg = [s for s in sounds if s["kind"] == "message"]
 lm = [(s["name"], lufs(s["t"] + 2, s["t"] + s["dur"] - 2)) for s in mus if s["dur"] > 6]
 lv = lufs(msg[0]["t"], msg[-1]["t"] + msg[-1]["dur"]) if msg else None
-print("  VOLUMEN: " + ", ".join(f"{n} {v:.1f}" for n, v in lm) + (f" · mensajes {lv:.1f} LUFS" if lv else ""))
+print("  LOUDNESS: " + ", ".join(f"{n} {v:.1f}" for n, v in lm) + (f" · messages {lv:.1f} LUFS" if lv else ""))
 for nme, v in lm:
-    if lv and not (lv - 6 <= v <= lv + 2): problems.append(f"volumen de {nme} ({v:.1f} LUFS frente a voces {lv:.1f})")
-print("RESULTADO:", "TODO BIEN" if not problems else "HAY PROBLEMAS:\n  - " + "\n  - ".join(problems))
+    if lv and not (lv - 6 <= v <= lv + 2): problems.append(f"loudness of {nme} ({v:.1f} LUFS against voices {lv:.1f})")
+print("RESULT:", "ALL GOOD" if not problems else "PROBLEMS:\n  - " + "\n  - ".join(problems))
 sys.exit(0 if not problems else 1)
