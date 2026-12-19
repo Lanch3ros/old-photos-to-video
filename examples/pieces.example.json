@@ -1,7 +1,7 @@
 {
  "A1-006-3": [
   {
-   "nombre": "A1-006-3a",
+   "name": "A1-006-3a",
    "q": [
     [
      0.0,
@@ -20,11 +20,11 @@
      0.76
     ]
    ],
-   "giro": 0,
-   "nota": ""
+   "rotation": 0,
+   "note": ""
   },
   {
-   "nombre": "A1-006-3b",
+   "name": "A1-006-3b",
    "q": [
     [
      0.34,
@@ -43,8 +43,8 @@
      1.0
     ]
    ],
-   "giro": 90,
-   "nota": "incompleta"
+   "rotation": 90,
+   "note": "incomplete"
   }
  ]
 }
