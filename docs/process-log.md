@@ -88,10 +88,10 @@ What happened while making a 60th-anniversary video from old family albums: mist
 - **UI automation notes (built-in browser):** in Flow's frame picker, type the file name in the search box; clicking a filtered result adds it right away. The composer moves after a frame is added, so find buttons by their accessible name, not by fixed coordinates.
 
 ## 2026-12-14 → 17: intro, cut and final export
-- **Intro (Dec 14):** an AI clip of young hands opening an album, then the wedding photo as it is today, the restored photo, the animated photo and the title. Built with ffmpeg (`intro/armar_intro.sh`); the title is rendered frame by frame with Pillow (`intro/titulo.py`). A version with elderly hands was rejected.
+- **Intro (Dec 14):** an AI clip of young hands opening an album, then the wedding photo as it is today, the restored photo, the animated photo and the title. Built with ffmpeg (`intro/build_intro.sh`); the title is rendered frame by frame with Pillow (`intro/title_card.py`). A version with elderly hands was rejected.
 - **First cut (Dec 15):** a script builds the whole timeline as FCPXML for Final Cut Pro from one JSON file, so every new cut is a re-run, not an afternoon of dragging clips. Thirteen family messages, transcribed locally with Whisper.
 - **The family asked for every message complete (Dec 17).** Duration stopped mattering: the video grew from ~7 to ~17 minutes.
-- **Verifying before delivering:** a separate script reads the FCPXML on its own and measures where the picture, titles, voices and music really are in the rendered video. It caught cut-off last words, a song sounding under a voice, and a colour-encoding mix that a TV would show wrong. See `docs/cortes.md`.
+- **Verifying before delivering:** a separate script reads the FCPXML on its own and measures where the picture, titles, voices and music really are in the rendered video. It caught cut-off last words, a song sounding under a voice, and a colour-encoding mix that a TV would show wrong. See `docs/editing.md`.
 - **Final Cut's Share menu could not be automated,** so the final file is rendered with ffmpeg, with the same dissolves as the FCPXML.
 - **Backups:** nothing was backed up until the video was finished (no Time Machine, Desktop not synced to iCloud); the albums and videos went to Google Drive and iCloud Drive afterwards. **Lesson:** copy the shots and the family's videos to a second place the day they arrive.
 ## Mistakes / surprises

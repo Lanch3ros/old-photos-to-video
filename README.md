@@ -11,15 +11,15 @@ Se hizo para un video sorpresa por los 60 años de casados de unos abuelos (dici
 | Etapa | Archivos | Qué hace |
 |---|---|---|
 | 1. Recortar | `split_pages.py` | Corta cada foto de las tomas de páginas del álbum sobre papel verde: perspectiva, recorte y orientación por caras. |
-| 2. Elegir | `contact_sheet.py`, `caras/picks_v2.py`, `caras/revision_v2.py` | Hoja de contactos local con atajos de teclado y hojas numeradas para que la familia revise. |
-| 3. Caras | `caras/faces.py`, `match.py`, `refs.py`, `archivo_grupos.py`, `archivo_nombres.py`, `archivo_revision.py` | Reconocimiento facial local (InsightFace + onnxruntime, sin red): referencias, grupos, nombres y una página de revisión. |
-| 4. Restaurar | `caras/recut.py`, `caras/restore.py`, `caras/antes_despues.py` | Restauración suave y global: balance de blancos, quitar dominantes de color, reducir ruido. Nada generativo y sin tocar caras. |
+| 2. Elegir | `contact_sheet.py`, `caras/picks_v2.py`, `caras/review_v2.py` | Hoja de contactos local con atajos de teclado y hojas numeradas para que la familia revise. |
+| 3. Caras | `caras/faces.py`, `match.py`, `refs.py`, `archive_groups.py`, `archive_names.py`, `archive_review.py` | Reconocimiento facial local (InsightFace + onnxruntime, sin red): referencias, grupos, nombres y una página de revisión. |
+| 4. Restaurar | `caras/recut.py`, `caras/restore.py`, `caras/before_after.py` | Restauración suave y global: balance de blancos, quitar dominantes de color, reducir ruido. Nada generativo y sin tocar caras. |
 | 5. Archivo | `archivo/` | Archivo familiar buscable: bordes, fechas leídas de lo escrito en las fotos (OCR de Apple Vision), descripciones, y nombres en XMP/IPTC y etiquetas de Finder (Spotlight los encuentra). |
-| 6. Animar | `crop_16x9.py`, `selection_sheet.py`, `docs/animacion-flow.md` | Recortes 16:9 alrededor de las caras para Google Flow, y el método que conservó las caras. |
+| 6. Animar | `crop_16x9.py`, `selection_sheet.py`, `docs/animation-flow.md` | Recortes 16:9 alrededor de las caras para Google Flow, y el método que conservó las caras. |
 | 7. Intro | `intro/` | Título animado y la secuencia de la intro con ffmpeg. |
-| 8. Corte | `corte/armar_corte.py`, `rotulos.py`, `render_fotos.py`, `transcribir.py`, `voz.py` | Un JSON define todo el video; el script recorta los mensajes, iguala el volumen, genera los rótulos y escribe el FCPXML para Final Cut. |
-| 9. Verificar | `corte/verificar_corte.py`, `corte/vista_previa.py` | Mide en el video renderizado dónde están de verdad la imagen, los rótulos, las voces y la música, y que no suene nada de más. |
-| 10. Exportar | `corte/render_final.py`, `corte/exportar_final.py` | Máster casi sin pérdida y copias para el TV y para WhatsApp, con las disolvencias del FCPXML. |
+| 8. Corte | `corte/build_cut.py`, `titles.py`, `render_photos.py`, `transcribe.py`, `vad.py` | Un JSON define todo el video; el script recorta los mensajes, iguala el volumen, genera los rótulos y escribe el FCPXML para Final Cut. |
+| 9. Verificar | `corte/verify_cut.py`, `corte/preview.py` | Mide en el video renderizado dónde están de verdad la imagen, los rótulos, las voces y la música, y que no suene nada de más. |
+| 10. Exportar | `corte/render_final.py`, `corte/export_final.py` | Máster casi sin pérdida y copias para el TV y para WhatsApp, con las disolvencias del FCPXML. |
 
 Las notas del proceso, con errores, tiempos y costos, están en [`docs/`](docs/).
 
@@ -38,18 +38,18 @@ album-proyecto/
   corte/                 corte.json, medios y FCPXML
 ```
 
-Los datos de cada familia (nombres, referencias de caras, decisiones tomadas a ojo) van en `caras/nombres_grupos.py`, `caras/refs.py` y `archivo/clasificacion.py`. En el repo son **plantillas** con datos de ejemplo. Hay ejemplos de los JSON en [`ejemplos/`](ejemplos/).
+Los datos de cada familia (nombres, referencias de caras, decisiones tomadas a ojo) van en `caras/group_names.py`, `caras/refs.py` y `archivo/classification.py`. En el repo son **plantillas** con datos de ejemplo. Hay ejemplos de los JSON en [`ejemplos/`](ejemplos/).
 
 ## Instalación
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt            # recorte, selección, archivo
-.venv/bin/pip install -r requirements-caras.txt      # reconocimiento facial (venv aparte si prefieres)
+.venv/bin/pip install -r requirements-faces.txt      # reconocimiento facial (venv aparte si prefieres)
 brew install ffmpeg uv                               # corte y exportación
 ```
 
-El modelo InsightFace `buffalo_l` se descarga a mano en `_faces/models/buffalo_l/`; los scripts no usan la red. Para transcribir: `uv run --offline --python 3.12 --with faster-whisper python -I corte/transcribir.py <video>`.
+El modelo InsightFace `buffalo_l` se descarga a mano en `_faces/models/buffalo_l/`; los scripts no usan la red. Para transcribir: `uv run --offline --python 3.12 --with faster-whisper python -I corte/transcribe.py <video>`.
 
 ## Privacidad
 - Todo corre en el equipo; nada se sube y no hay llamadas de red.
@@ -74,20 +74,20 @@ Built for a surprise video for grandparents' 60th wedding anniversary (December 
 | Stage | Files | What it does |
 |---|---|---|
 | 1. Split | `split_pages.py` | Cuts every print out of album-page shots taken on green paper: perspective, trimming, face-based orientation. |
-| 2. Pick | `contact_sheet.py`, `caras/picks_v2.py`, `caras/revision_v2.py` | Local contact sheet with keyboard shortcuts, and numbered sheets for the family to check. |
+| 2. Pick | `contact_sheet.py`, `caras/picks_v2.py`, `caras/review_v2.py` | Local contact sheet with keyboard shortcuts, and numbered sheets for the family to check. |
 | 3. Faces | `caras/` | Local face recognition (InsightFace + onnxruntime, no network): references, groups, names and a review page. |
 | 4. Restore | `caras/recut.py`, `caras/restore.py` | Gentle, global restoration only: white balance, colour-cast removal, noise reduction. Nothing generative, faces untouched. |
 | 5. Archive | `archivo/` | Searchable family archive: edges, dates read from the writing on the prints (Apple Vision OCR), descriptions, and names in XMP/IPTC and Finder tags (found by Spotlight). |
-| 6. Animate | `crop_16x9.py`, `selection_sheet.py`, `docs/animacion-flow.md` | 16:9 crops around the faces for Google Flow, and the method that kept the faces. |
+| 6. Animate | `crop_16x9.py`, `selection_sheet.py`, `docs/animation-flow.md` | 16:9 crops around the faces for Google Flow, and the method that kept the faces. |
 | 7. Intro | `intro/` | Animated title and the intro sequence with ffmpeg. |
-| 8. Cut | `corte/armar_corte.py` and friends | One JSON file defines the whole video; the script trims the messages, evens the loudness, renders the titles and writes the FCPXML. |
-| 9. Verify | `corte/verificar_corte.py` | Measures where the picture, titles, voices and music really are in the rendered video, and that nothing extra sounds. |
-| 10. Export | `corte/render_final.py`, `corte/exportar_final.py` | Near-lossless master plus TV and WhatsApp copies, with the FCPXML's dissolves. |
+| 8. Cut | `corte/build_cut.py` and friends | One JSON file defines the whole video; the script trims the messages, evens the loudness, renders the titles and writes the FCPXML. |
+| 9. Verify | `corte/verify_cut.py` | Measures where the picture, titles, voices and music really are in the rendered video, and that nothing extra sounds. |
+| 10. Export | `corte/render_final.py`, `corte/export_final.py` | Near-lossless master plus TV and WhatsApp copies, with the FCPXML's dissolves. |
 
 Comments and the family-facing pages are in Spanish; the process log (`docs/process-log.md`) is in English.
 
 ## Project layout
-The scripts work on a project folder outside the repo (`~/album-proyecto` by default, or `$ALBUM_PROYECTO`); see the tree above. Family data (names, face references, decisions made by eye) lives in `caras/nombres_grupos.py`, `caras/refs.py` and `archivo/clasificacion.py`, which are **templates** here. Example JSON files are in [`ejemplos/`](ejemplos/).
+The scripts work on a project folder outside the repo (`~/album-proyecto` by default, or `$ALBUM_PROYECTO`); see the tree above. Family data (names, face references, decisions made by eye) lives in `caras/group_names.py`, `caras/refs.py` and `archivo/classification.py`, which are **templates** here. Example JSON files are in [`ejemplos/`](ejemplos/).
 
 ## Tools in detail
 
