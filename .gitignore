@@ -8,6 +8,9 @@
 *.[tT][iI][fF][fF]
 *.[mM][oO][vV]
 *.[mM][pP]4
+# ...except the demo images in docs/images (public-domain photos only, see docs/images/CREDITS.md)
+!docs/images/*.jpg
+!docs/images/*.png
 crops/
 _debug/
 _review/
@@ -31,9 +34,9 @@ models/
 
 # Working data with personal information (names, dates, captions, descriptions)
 *.csv
-/archivo/*.json
-/archivo/*.txt
-/caras/*.json
+/archive/*.json
+/archive/*.txt
+/faces/*.json
 
 # Audio, video, editing projects and the cut's working files
 *.[mM]4[aA]
@@ -42,6 +45,6 @@ models/
 *.fcpxml
 *.fcpbundle/
 media/
-/corte/*.json
-transcripciones/
+/cut/*.json
+transcripts/
 *.zip
