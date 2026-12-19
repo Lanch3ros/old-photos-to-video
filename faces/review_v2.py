@@ -1,5 +1,5 @@
-"""review_v2.py : numbered revision sheets of the v2 picks (20 per image), each with its file name
-and how it was confirmed, plus revision-v2.csv. Marks are read back from tags.csv."""
+"""review_v2.py : numbered review sheets of the v2 picks (20 per image), each with its file name
+and how it was confirmed, plus review-v2.csv. Marks are read back from tags.csv."""
 import csv
 import os
 import sys
@@ -10,12 +10,12 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from picks_v2 import OLD, PICKS, U  # noqa: E402
 
-ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto")))
+ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project")))
 CROPS = ROOT / "crops"
-CH = {1: "1 · Ellos", 2: "2 · La familia crece", 3: "3 · Los nietos"}
+CH = {1: "1 · The couple", 2: "2 · The family grows", 3: "3 · The grandchildren"}
 TURN = {90: Image.ROTATE_270, 180: Image.ROTATE_180, 270: Image.ROTATE_90}  # clockwise degrees
-HOW = {"abuela": (30, 140, 60), "abuelo": (30, 140, 60), "abuelos": (30, 140, 60),
-       "familia": (40, 90, 180), "contexto": (215, 120, 10), "revisada": (120, 60, 160)}
+HOW = {"grandmother": (30, 140, 60), "grandfather": (30, 140, 60), "grandparents": (30, 140, 60),
+       "family": (40, 90, 180), "context": (215, 120, 10), "reviewed": (120, 60, 160)}
 SUP = "/System/Library/Fonts/Supplemental/"
 font = lambda bold, size: ImageFont.truetype(SUP + ("Arial Bold.ttf" if bold else "Arial.ttf"), size)
 F_NUM, F_TXT, F_SMALL, F_BAN, F_TAG, F_HOW = (font(1, 44), font(0, 21), font(0, 17), font(1, 30),
@@ -58,8 +58,8 @@ for p in range(pages):
     nr = (len(group) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * cw, ban + nr * (ih + cap + gap)), "white")
     d = ImageDraw.Draw(sheet)
-    d.text((20, 18), f"Revisión v2 · {p + 1} de {pages} · fotos {group[0]['number']}–{group[-1]['number']}"
-                     "   ·   verde/azul = reconocido por la cara · naranja = por contexto · morado = revisada por ti",
+    d.text((20, 18), f"Review v2 · {p + 1} of {pages} · photos {group[0]['number']}–{group[-1]['number']}"
+                     "   ·   green/blue = recognised by the face · orange = by context · purple = checked by you",
            font=F_BAN, fill="black")
     for j, r in enumerate(group):
         x, y = (j % cols) * cw, ban + (j // cols) * (ih + cap + gap)
@@ -87,20 +87,20 @@ for p in range(pages):
             d.text((nx, cy), "?", font=F_NUM, fill=(220, 30, 30))
             nx += d.textlength("?", font=F_NUM) + 10
         d.text((nx, cy + 4), CH[r["chapter"]], font=F_SMALL, fill=(90, 90, 90))
-        before = f"   (antes #{r['v1_number']})" if r["v1_number"] else "   (nueva)"
+        before = f"   (was #{r['v1_number']})" if r["v1_number"] else "   (new)"
         d.text((nx, cy + 25), r["file"][:-4] + before, font=F_SMALL, fill=(120, 120, 120))
         col = HOW[r["confirmed"]]
         bw = d.textlength(r["confirmed"], font=F_HOW) + 20
         d.rounded_rectangle([x + 12, cy + 54, x + 12 + bw, cy + 80], radius=6, fill=col)
         d.text((x + 22, cy + 57), r["confirmed"], font=F_HOW, fill="white")
-        text = "MATRIMONIO (foto principal)" if wedding else r["note"].removesuffix(U)
+        text = "WEDDING (main photo)" if wedding else r["note"].removesuffix(U)
         for li, line in enumerate(wrap(d, text, F_TXT, cw - 24, 2)):
             d.text((x + 12, cy + 84 + li * 22), line, font=F_TXT, fill=(200, 30, 30) if wedding else "black")
-    out = ROOT / f"revision-v2-{p + 1}.jpg"
+    out = ROOT / f"review-v2-{p + 1}.jpg"
     sheet.save(out, quality=88)
     print("wrote", out, sheet.size)
-with open(ROOT / "revision-v2.csv", "w", newline="") as f:
+with open(ROOT / "review-v2.csv", "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=list(rows[0]))
     w.writeheader()
     w.writerows(rows)
-print("wrote", ROOT / "revision-v2.csv", len(rows), "rows")
+print("wrote", ROOT / "review-v2.csv", len(rows), "rows")

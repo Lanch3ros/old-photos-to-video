@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Faces in the family archive (archivo/fotos), 100% on this Mac: same models and steps as faces.py
+"""Faces in the family archive (archive/photos), 100% on this Mac: same models and steps as faces.py
 (SCRFD det_10g + ArcFace w600k_r50, onnxruntime CPU only, no network), run on the finished,
 upright archive photos so that face boxes match the files that will carry the names.
 Large photos are also searched at 1600 px, for the small faces in group photos.
-Writes _faces/archivo/caras.csv (one row per face, with the 5 landmarks) and caras.npy
+Writes _faces/archive/faces.csv (one row per face, with the 5 landmarks) and faces.npy
 (512-d embeddings, same order). The photos are only read.
 
     venv/bin/python archive_faces.py
@@ -19,9 +19,9 @@ import numpy as np
 
 import faces as F
 
-HOME = os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto"))
-FOTOS = os.path.join(HOME, "archivo", "fotos")
-OUT = os.path.join(HOME, "_faces", "archivo")
+HOME = os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project"))
+PHOTOS = os.path.join(HOME, "archive", "photos")
+OUT = os.path.join(HOME, "_faces", "archive")
 FIELDS = ["file", "face", "rot", "img_w", "img_h", "x1", "y1", "x2", "y2", "score", "iod", "blur", "norm",
           "yaw", "kps"]
 
@@ -75,7 +75,7 @@ def process(path):
 
 
 def main():
-    files = sorted(glob.glob(os.path.join(FOTOS, "*", "*.jpg")))
+    files = sorted(glob.glob(os.path.join(PHOTOS, "*", "*.jpg")))
     os.makedirs(OUT, exist_ok=True)
     t = time.time()
     rows, embs = [], []
@@ -85,8 +85,8 @@ def main():
             embs.append(e)
             if n % 100 == 0:
                 print(f"{n}/{len(files)} photos, {len(rows)} faces, {time.time() - t:.0f}s", flush=True)
-    np.save(os.path.join(OUT, "caras.npy"), np.concatenate(embs))
-    with open(os.path.join(OUT, "caras.csv"), "w", newline="") as f:
+    np.save(os.path.join(OUT, "faces.npy"), np.concatenate(embs))
+    with open(os.path.join(OUT, "faces.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, FIELDS)
         w.writeheader()
         w.writerows(rows)

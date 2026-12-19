@@ -32,7 +32,7 @@ from urllib.parse import unquote, urlparse
 
 from PIL import Image
 
-CHAPTERS = {1: "1-ellos", 2: "2-familia", 3: "3-nietos", 4: "4-hoy"}
+CHAPTERS = {1: "1-couple", 2: "2-family", 3: "3-grandchildren", 4: "4-today"}
 FIX_FLAGS = ("large", "overlap", "strip", "edge")   # export list 2 and the "flagged" filter
 SMALL = 1200        # px on the short side: below this, worth re-shooting up close
 THUMB = 400         # px on the long side
@@ -288,7 +288,7 @@ def export(crops: Path) -> None:
 
 
 PAGE = r"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><title>Contact sheet</title>
+<html lang="en"><head><meta charset="utf-8"><title>Contact sheet</title>
 <style>
 body{margin:0;font:13px -apple-system,system-ui,sans-serif;background:#1c1c1c;color:#ddd}
 header{position:sticky;top:0;z-index:5;background:#111;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;border-bottom:1px solid #333}

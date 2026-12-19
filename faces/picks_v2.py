@@ -9,20 +9,20 @@ from pathlib import Path
 sys.path.insert(0, os.environ.get("OLD_PHOTOS_REPO", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from contact_sheet import save_tags  # noqa: E402
 
-ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto")))
+ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project")))
 CROPS = ROOT / "crops"
-U = " · ¿familia?"
-OLD = {r["file"][:-4]: r for r in csv.DictReader(open(ROOT / "revision.csv", newline=""))}
+U = " · family?"
+OLD = {r["file"][:-4]: r for r in csv.DictReader(open(ROOT / "review.csv", newline=""))}
 
 # (file, chapter, A, C, K, unsure, confirmed by, note); note None = keep the v1 note.
-# "revisada" = the user checked it on the v2 sheets (2026-12-06).
+# "reviewed" = the user checked it on the v2 sheets (2026-12-06).
 PICKS = [
-    # 1 · Ellos
-    ("A3-011-4", 1, 1, 1, 0, 0, "abuelos", "1966 · la boda – intro"),
-    ("A1-025-2", 1, 0, 0, 1, 0, "abuela", None),
-    # 2 · La familia crece
-    ("A2-035-2", 2, 0, 0, 1, 1, "revisada", "~1970 · la familia en la sala"),
-    # 3 · Los nietos
+    # 1 · The couple
+    ("A3-011-4", 1, 1, 1, 0, 0, "grandparents", "1966 · the wedding – intro"),
+    ("A1-025-2", 1, 0, 0, 1, 0, "grandmother", None),
+    # 2 · The family grows
+    ("A2-035-2", 2, 0, 0, 1, 1, "reviewed", "~1970 · the family in the living room"),
+    # 3 · The grandchildren
 ]
 
 

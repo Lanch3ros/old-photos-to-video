@@ -23,7 +23,7 @@ from PIL import Image
 sys.path.insert(0, os.environ.get("OLD_PHOTOS_REPO", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import split_pages as sp  # noqa: E402
 
-ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto")))
+ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project")))
 CROPS, CAMERA = ROOT / "crops", ROOT / "camera"
 OUT = ROOT / "_faces" / "recut"
 MANIFEST = {r["file"][:-4]: r for r in csv.DictReader(open(CROPS / "manifest.csv", newline=""))}

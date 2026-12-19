@@ -1,4 +1,4 @@
-"""restore.py : gentle, global restoration of the selected photos into <proyecto>/restored/.
+"""restore.py : gentle, global restoration of the selected photos into <project>/restored/.
 
 Colour prints: light noise reduction, a per-channel gain in linear light that makes the brightest
 whites neutral (a yellowed print acts like a coloured filter), levels (fading), removal of the
@@ -14,7 +14,7 @@ Everything is global: nothing generative, nothing local, no dust or scratch remo
 treated separately. selected/ is only read.
 
     python restore.py --classify     # print the colour / b&w decision for each photo
-    python restore.py                # write restored/ (same folders and names); log in _faces/restore-ajustes.csv
+    python restore.py                # write restored/ (same folders and names); log in _faces/restore-settings.csv
 """
 import csv
 import os
@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto")))
+ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project")))
 SEL, OUT = ROOT / "selected", ROOT / "restored"
 MONO_SPREAD = 7.0     # colour spread (Lab units) below which a print counts as black-and-white
 FORCE = {"A3-023-2.jpg": "mono"}   # measured 8.1, but it is a yellowed b&w print (checked by eye)
@@ -44,10 +44,10 @@ DENOISE_H, DENOISE_MIX = 4, 0.5    # non-local means strength; share of the filt
 
 
 def picks():
-    rows = list(csv.DictReader(open(ROOT / "revision-v2.csv", newline="")))
+    rows = list(csv.DictReader(open(ROOT / "review-v2.csv", newline="")))
     out = []
     for r in rows:
-        ch = {"1": "1-ellos", "2": "2-familia", "3": "3-nietos"}[r["chapter"]]
+        ch = {"1": "1-couple", "2": "2-family", "3": "3-grandchildren"}[r["chapter"]]
         out.append((int(r["number"]), ch, r["file"]))
     return out
 
@@ -230,7 +230,7 @@ def main():
         print(" ".join(f"{r.get(c, ''):>11}" if c not in ("file", "chapter") else f"{r[c]:<13}"
                        for c in cols if c != "chapter"))
     if not only:
-        with open(ROOT / "_faces" / "restore-ajustes.csv", "w", newline="") as f:
+        with open(ROOT / "_faces" / "restore-settings.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=cols, restval="")
             w.writeheader()
             w.writerows(rows)

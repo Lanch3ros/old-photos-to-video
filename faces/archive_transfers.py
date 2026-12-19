@@ -2,17 +2,17 @@
 """archive_transfers.py : carry the names of faces on copies and pieces that left the archive
 (2026-12-12) to the same faces on the whole print. Run before archive_names.py, which applies them.
 
-Sources, with the names they had in caras-nombres.json (the user's groups, answers and corrections):
-  - classification.DUPLICADA: a cut-off copy of a print that is whole in another file;
-  - classification.QUITADA: a piece cut from a crop with several prints and dropped because the print
+Sources, with the names they had in face-names.json (the user's groups, answers and corrections):
+  - classification.DUPLICATE: a cut-off copy of a print that is whole in another file;
+  - classification.DROPPED: a piece cut from a crop with several prints and dropped because the print
     is whole elsewhere (its faces are the parent's faces inside the piece's corners).
 The copy (or the parent, inside the piece) is matched to the whole print with SIFT and a homography;
 each named face is carried through it and paired with the face of the whole print that it overlaps.
 When the whole print was cut from a crop with several, every print of that crop is tried (a copy can
 take in a bit of the print beside it) and a face goes to the print it lands on; its faces are those
-found on the print's file and those carried from the crop (caras-piezas.json).
-Writes _faces/archivo/traslados.json ({de, a, nombre, estado, por}) and prints what could not be
-paired. Images are only read (the files left out are in the Trash folder of 2026-12-12).
+found on the print's file and those carried from the crop (faces-on-pieces.json).
+Writes _faces/archive/transfers.json ({from, to, name, status, via}) and prints what could not be
+paired. Images are only read (the files left out were moved to archive/_replaced/, or $ARCHIVE_REPLACED).
 
     venv/bin/python archive_transfers.py
 """
@@ -26,15 +26,15 @@ import numpy as np
 from archive_faces_new import piece_geometry, to_piece
 from archive_names import K, upright_box
 
-HOME = os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto"))
-DATA = os.path.join(HOME, "_faces", "archivo")
-FOTOS = os.path.join(HOME, "archivo", "fotos")
-TRASH = os.path.expanduser("~/.Trash/archivo - fotos reemplazadas 2026-12-12")
-NAMED = ("grupo", "auto", "revisado")
+HOME = os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project"))
+DATA = os.path.join(HOME, "_faces", "archive")
+PHOTOS = os.path.join(HOME, "archive", "photos")
+REPLACED = os.path.expanduser(os.environ.get("ARCHIVE_REPLACED", os.path.join(HOME, "archive", "_replaced")))
+NAMED = ("group", "auto", "reviewed")
 
 
 def image(name):
-    for p in (os.path.join(FOTOS, name[:2], name + ".jpg"), os.path.join(TRASH, name + ".jpg")):
+    for p in (os.path.join(PHOTOS, name[:2], name + ".jpg"), os.path.join(REPLACED, name + ".jpg")):
         if os.path.exists(p):
             return cv2.imread(p)
     raise FileNotFoundError(name)
@@ -71,9 +71,9 @@ def iou(a, b):
 
 
 def main():
-    old = {r["cara"]: r for r in json.load(open(os.path.join(DATA, "caras-nombres.json")))}
-    rows = list(csv.DictReader(open(os.path.join(DATA, "caras.csv"))))
-    on_piece = json.load(open(os.path.join(DATA, "caras-piezas.json")))
+    old = {r["face_key"]: r for r in json.load(open(os.path.join(DATA, "face-names.json")))}
+    rows = list(csv.DictReader(open(os.path.join(DATA, "faces.csv"))))
+    on_piece = json.load(open(os.path.join(DATA, "faces-on-pieces.json")))
     geo = {r["file"]: r for rs in piece_geometry().values() for r in rs}
     faces = {}
     by_key = {f"{r['file']}:{r['face']}": r for r in rows}
@@ -83,28 +83,28 @@ def main():
         faces.setdefault(piece, []).append((k, to_piece(upright_box(by_key[k])[0], geo[piece])[0]))
 
     jobs = []   # (source image, its named faces [(key, box)], source polygon, target name, why)
-    for src, tgt in sorted(K.DUPLICADA.items()):
-        named = [(k, r["box"]) for k, r in old.items() if r["file"] == src and r["estado"] in NAMED and r["nombre"]]
+    for src, tgt in sorted(K.DUPLICATE.items()):
+        named = [(k, r["box"]) for k, r in old.items() if r["file"] == src and r["status"] in NAMED and r["name"]]
         if named:
-            jobs.append((src, named, None, tgt, "copia"))
-    for q in K.QUITADA.values():
-        parent = q["madre"]
+            jobs.append((src, named, None, tgt, "copy"))
+    for q in K.DROPPED.values():
+        parent = q["parent"]
         inside, poly = [], None
         for k, r in old.items():
-            if r["file"] != parent or r["estado"] not in NAMED or not r["nombre"]:
+            if r["file"] != parent or r["status"] not in NAMED or not r["name"]:
                 continue
             poly = np.float32(q["q"]) * np.float32(r["size"])
             x1, y1, x2, y2 = r["box"]
             if cv2.pointPolygonTest(poly.reshape(-1, 1, 2), ((x1 + x2) / 2, (y1 + y2) / 2), False) >= 0:
                 inside.append((k, r["box"]))
         if inside:
-            jobs.append((parent, inside, poly, q["a"], "trozo"))
+            jobs.append((parent, inside, poly, q["whole"], "piece"))
 
     out, problems = [], []
     for src, named, poly_src, tgt, why in jobs:
         fs = feats(image(src), poly_src)
-        parent = K.PIEZA_DE.get(tgt)
-        targets = [p["nombre"] for p in K.PIEZAS[parent]] if parent else [tgt]
+        parent = K.PIECE_OF.get(tgt)
+        targets = [p["name"] for p in K.PIECES[parent]] if parent else [tgt]
         tried = []
         for t in targets:
             im = image(t)
@@ -112,7 +112,7 @@ def main():
             if H is not None and inl >= 15:
                 tried.append((inl, t, H, im.shape[1], im.shape[0]))
         if not tried:
-            problems.append(f"{src} -> {tgt}: no se pudo emparejar")
+            problems.append(f"{src} -> {tgt}: could not be matched")
             continue
         for key, (x1, y1, x2, y2) in named:
             best_t = None
@@ -124,21 +124,21 @@ def main():
                     best_t = (inl, t, [*c.min(0), *c.max(0)])
                     break
             if best_t is None:
-                problems.append(f"{key} ({old[key]['nombre']}) -> {tgt}: cae fuera de la foto")
+                problems.append(f"{key} ({old[key]['name']}) -> {tgt}: lands outside the photo")
                 continue
             inl, t, m = best_t
             best = max(((iou(m, b), k) for k, b in faces.get(t, [])), default=(0, None))
             if best[0] < 0.25:
-                problems.append(f"{key} ({old[key]['nombre']}) -> {t}: no hay cara en ese lugar "
-                                f"(mejor solape {best[0]:.2f})")
+                problems.append(f"{key} ({old[key]['name']}) -> {t}: no face at that place "
+                                f"(best overlap {best[0]:.2f})")
                 continue
-            out.append({"de": key, "a": best[1], "nombre": old[key]["nombre"], "estado": old[key]["estado"],
-                        "por": why, "en": t, "solape": round(float(best[0]), 2), "puntos": inl})
-    json.dump(out, open(os.path.join(DATA, "traslados.json"), "w"), ensure_ascii=False, indent=1)
+            out.append({"from": key, "to": best[1], "name": old[key]["name"], "status": old[key]["status"],
+                        "via": why, "on": t, "overlap": round(float(best[0]), 2), "points": inl})
+    json.dump(out, open(os.path.join(DATA, "transfers.json"), "w"), ensure_ascii=False, indent=1)
     for t in out:
-        print(f"{t['de']:>14} -> {t['a']:<14} {t['en']:<11} {t['nombre']:<32} {t['estado']:<9} {t['por']:<6} "
-              f"solape {t['solape']}, {t['puntos']} puntos")
-    print("\n".join(problems) or "sin problemas")
+        print(f"{t['from']:>14} -> {t['to']:<14} {t['on']:<11} {t['name']:<32} {t['status']:<9} {t['via']:<6} "
+              f"overlap {t['overlap']}, {t['points']} points")
+    print("\n".join(problems) or "no problems")
 
 
 if __name__ == "__main__":

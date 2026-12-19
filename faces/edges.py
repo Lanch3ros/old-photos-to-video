@@ -1,7 +1,7 @@
 """Tiles of exported picks, each outlined in red so the crop edges show (for checking cuts)."""
 import csv, os, sys
 import cv2, numpy as np
-SEL = os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto") + "/selected")
+SEL = os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project") + "/selected")
 rows = list(csv.DictReader(open(os.path.join(SEL, "selected.csv"))))
 out, names = sys.argv[1], sys.argv[2:]
 tiles = []

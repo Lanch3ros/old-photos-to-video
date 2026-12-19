@@ -16,10 +16,10 @@ for fn in files:
     for r in fr:
         m = M[(fn, r["face"])]
         lab = m["label"]
-        col = (0, 200, 0) if lab.startswith(("abuel", "hijo")) else (0, 0, 255) if lab == "no-fam" else (160, 160, 160)
+        col = (0, 200, 0) if lab.startswith(("abuel", "child")) else (0, 0, 255) if lab == "no-fam" else (160, 160, 160)
         x1, y1, x2, y2 = [int(float(r[k]) * sc) for k in ("x1", "y1", "x2", "y2")]
         cv2.rectangle(img, (x1, y1), (x2, y2), col, 2)
-        if lab not in ("pequeña",):
+        if lab not in ("small",):
             cv2.putText(img, lab[:6], (x1, min(img.shape[0] - 4, y2 + 14)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3)
             cv2.putText(img, lab[:6], (x1, min(img.shape[0] - 4, y2 + 14)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, col, 1)
     t = np.full((600, 560, 3), 255, np.uint8)

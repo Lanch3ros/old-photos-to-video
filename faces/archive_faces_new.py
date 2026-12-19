@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 """archive_faces_new.py : update the archive's faces after the changes of 2026-12-12, without finding
-the faces of the other photos again. Same finder as archive_faces.py; caras.csv / caras.npy are updated
-in place, after keeping a copy of both (*.antes-2026-12-12, the first time). Everything stays on this Mac.
+the faces of the other photos again. Same finder as archive_faces.py; faces.csv / faces.npy are updated
+in place, after keeping a copy of both (*.before-2026-12-12, the first time). Everything stays on this Mac.
 
-    venv/bin/python archive_faces_new.py tomas <old files folder>
-        Photos added from the album shots or cut again (archivo/_trabajo/tomas.json). Run once.
+    venv/bin/python archive_faces_new.py shots <old files folder>
+        Photos added from the album shots or cut again (archive/_work/shots.json). Run once.
         - a photo cut again (its crop had cut off heads or a side): its faces are found again on the new
           file and each keeps its number, so its name, group and review answer stay with it (see redo);
         - a new photo: its faces are found and numbered from 0;
-        - copies and pieces left out of the archive (classification.DUPLICADA) lose their rows; their
-          names are carried to the whole print by archive_transfers.py, from caras-nombres.json.
-    venv/bin/python archive_faces_new.py rehechas <old files folder> NAME...
+        - copies and pieces left out of the archive (classification.DUPLICATE) lose their rows; their
+          names are carried to the whole print by archive_transfers.py, from face-names.json.
+    venv/bin/python archive_faces_new.py redone <old files folder> NAME...
         Photos rebuilt in another way (turned, cut again): each old face keeps its number when the new
         face it overlaps most is found. The old box is carried onto the new file with a SIFT homography
         between the old file (kept aside before the rebuild) and the new one. New faces get the next
         numbers.
-    venv/bin/python archive_faces_new.py piezas
-        Prints cut out of a crop with several (classification.PIEZAS) carry the faces found on that crop
+    venv/bin/python archive_faces_new.py pieces
+        Prints cut out of a crop with several (classification.PIECES) carry the faces found on that crop
         (people.py moves them into the print). Faces the crop search missed (prints lying sideways in
         it, small faces) are looked for on each print's own file and added with the print's name, numbered
         from 0; a face already carried from the crop is not added again. Can be run again: a face found
-        again keeps its number. Also writes caras-piezas.json (crop face -> print it is on).
+        again keeps its number. Also writes faces-on-pieces.json (crop face -> print it is on).
 """
 import csv
 import json
@@ -36,14 +36,14 @@ import archive_faces as AC
 import faces as F
 from archive_names import K, upright_box
 
-HOME = os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto"))
-DATA = os.path.join(HOME, "_faces", "archivo")
-FOTOS = os.path.join(HOME, "archivo", "fotos")
-TRABAJO = os.path.join(HOME, "archivo", "_trabajo")
+HOME = os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project"))
+DATA = os.path.join(HOME, "_faces", "archive")
+PHOTOS = os.path.join(HOME, "archive", "photos")
+WORK = os.path.join(HOME, "archive", "_work")
 
 
 def photo(n):
-    return os.path.join(FOTOS, n[:2], n + ".jpg")
+    return os.path.join(PHOTOS, n[:2], n + ".jpg")
 
 
 def homography(old, new, side=2000):
@@ -106,13 +106,13 @@ def find(paths):
 
 
 def load():
-    rows = list(csv.DictReader(open(os.path.join(DATA, "caras.csv"))))
-    E = np.load(os.path.join(DATA, "caras.npy"))
+    rows = list(csv.DictReader(open(os.path.join(DATA, "faces.csv"))))
+    E = np.load(os.path.join(DATA, "faces.npy"))
     assert len(rows) == len(E)
     for ext in ("csv", "npy"):
-        dst = os.path.join(DATA, f"caras.antes-2026-12-12.{ext}")
+        dst = os.path.join(DATA, f"faces.before-2026-12-12.{ext}")
         if not os.path.exists(dst):
-            shutil.copy2(os.path.join(DATA, f"caras.{ext}"), dst)
+            shutil.copy2(os.path.join(DATA, f"faces.{ext}"), dst)
     return rows, E
 
 
@@ -128,12 +128,12 @@ def save(rows, E, drop, added):
     out_rows, E2 = [out_rows[i] for i in order], E2[order]
     keys = [f"{r['file']}:{r['face']}" for r in out_rows]
     assert len(keys) == len(set(keys)) and len(out_rows) == len(E2)
-    np.save(os.path.join(DATA, "caras.npy"), E2)
-    with open(os.path.join(DATA, "caras.csv"), "w", newline="") as f:
+    np.save(os.path.join(DATA, "faces.npy"), E2)
+    with open(os.path.join(DATA, "faces.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, AC.FIELDS)
         w.writeheader()
         w.writerows(out_rows)
-    print(f"caras: {len(rows)} -> {len(out_rows)}")
+    print(f"faces: {len(rows)} -> {len(out_rows)}")
 
 
 def redo(names, old_dir, rows, found, named):
@@ -143,33 +143,33 @@ def redo(names, old_dir, rows, found, named):
         new_rows, new_E = found[n]
         old = [r for r in rows if r["file"] == n]
         if not old:
-            report.append(f"{n}: {len(new_rows)} caras (no tenía)")
+            report.append(f"{n}: {len(new_rows)} faces (it had none)")
         else:
             H, inl = homography(cv2.imread(os.path.join(old_dir, n + ".jpg")), cv2.imread(photo(n)))
             moved = [(int(r["face"]), carry(upright_box(r)[0], H)) for r in old]
             again, lost = renumber(old, new_rows, moved)
             lost_named = [f"{n}:{f} ({named[f'{n}:{f}']})" for f in lost if f"{n}:{f}" in named]
-            report.append(f"{n}: rehecha ({inl} puntos), {len(old)} caras antes, {again} encontradas otra vez, "
-                          f"{len(new_rows) - again} nuevas" + (f"; sin pareja: {lost}" if lost else "")
-                          + (f" — CON NOMBRE: {lost_named}" if lost_named else ""))
+            report.append(f"{n}: redone ({inl} points), {len(old)} faces before, {again} found again, "
+                          f"{len(new_rows) - again} new" + (f"; unpaired: {lost}" if lost else "")
+                          + (f" — NAMED: {lost_named}" if lost_named else ""))
         out[n] = (new_rows, new_E)
     return out, report
 
 
 def piece_geometry():
-    """For each print cut from a crop: how a box on the crop lands on the print (as personas.a_piezas)."""
+    """For each print cut from a crop: how a box on the crop lands on the print (as people.to_pieces)."""
     by_parent = {}
-    for r in json.load(open(os.path.join(TRABAJO, "construccion.json"))):
-        if r.get("pieza_de"):
-            by_parent.setdefault(r["pieza_de"], []).append(r)
+    for r in json.load(open(os.path.join(WORK, "build.json"))):
+        if r.get("piece_of"):
+            by_parent.setdefault(r["piece_of"], []).append(r)
     return by_parent
 
 
 def to_piece(box, r):
     x1, y1, x2, y2 = box
-    g, W, H = r["giro_pieza"], r["ancho"], r["alto"]
+    g, W, H = r["piece_rotation"], r["width"], r["height"]
     w0, h0 = (W, H) if g in (0, 180) else (H, W)
-    M = cv2.getPerspectiveTransform(np.float32(r["cuad"]), np.float32([[0, 0], [w0, 0], [w0, h0], [0, h0]]))
+    M = cv2.getPerspectiveTransform(np.float32(r["quad"]), np.float32([[0, 0], [w0, 0], [w0, h0], [0, h0]]))
     p = cv2.perspectiveTransform(np.float32([[x1, y1], [x2, y1], [x2, y2], [x1, y2]]).reshape(-1, 1, 2),
                                  M).reshape(4, 2)
     x, y = p[:, 0], p[:, 1]
@@ -189,7 +189,7 @@ def pieces(rows, found):
             box, size = upright_box(r)
             best = None
             for p in ps:
-                assert [p["ancho_madre"], p["alto_madre"]] == [int(size[0]), int(size[1])], parent
+                assert [p["parent_width"], p["parent_height"]] == [int(size[0]), int(size[1])], parent
                 b, depth = to_piece(box, p)
                 if depth > 0 and (best is None or depth > best[0]):
                     best = (depth, p["file"], b)
@@ -197,7 +197,7 @@ def pieces(rows, found):
                 on_piece[f"{parent}:{r['face']}"] = best[1]
                 carried.setdefault(best[1], []).append(best[2])
     out, report = {}, []
-    for n in sorted(K.PIEZA_DE):
+    for n in sorted(K.PIECE_OF):
         new_rows, new_E = found[n]
         boxes = [upright_box(r)[0] for r in new_rows]
         have = carried.get(n, [])
@@ -215,35 +215,35 @@ def pieces(rows, found):
             for k, r in enumerate(new_rows):
                 r["face"] = k
         if new_rows or old:
-            report.append(f"{n}: {len(have)} caras del recorte grande, {len(new_rows)} encontradas en la foto"
-                          + (f" ({again} ya estaban)" if old else "") + (f"; ya no: {lost}" if lost else ""))
+            report.append(f"{n}: {len(have)} faces from the big crop, {len(new_rows)} found on the print"
+                          + (f" ({again} were already there)" if old else "") + (f"; gone: {lost}" if lost else ""))
         out[n] = (new_rows, new_E)
-    json.dump(on_piece, open(os.path.join(DATA, "caras-piezas.json"), "w"), indent=0)
+    json.dump(on_piece, open(os.path.join(DATA, "faces-on-pieces.json"), "w"), indent=0)
     return out, report
 
 
 def main():
     mode = sys.argv[1]
-    names = json.load(open(os.path.join(DATA, "caras-nombres.json")))
-    named = {r["cara"]: r["nombre"] for r in names if r["nombre"]}
+    names = json.load(open(os.path.join(DATA, "face-names.json")))
+    named = {r["face_key"]: r["name"] for r in names if r["name"]}
     rows, E = load()
-    if mode == "tomas":
-        todo = sorted(K.TOMA)
+    if mode == "shots":
+        todo = sorted(K.SHOT)
         found = find([photo(n) for n in todo])
-        recut = [n for n in todo if K.TOMA[n]["clase"] == "recorte"]
+        recut = [n for n in todo if K.SHOT[n]["class"] == "recrop"]
         added, report = redo(recut, sys.argv[2], rows, found, named)
         for n in todo:
             if n not in added:
                 added[n] = found[n]
-                report.append(f"{n}: nueva, {len(found[n][0])} caras")
-        drop = set(todo) | set(K.DUPLICADA)
-    elif mode == "rehechas":
+                report.append(f"{n}: new, {len(found[n][0])} faces")
+        drop = set(todo) | set(K.DUPLICATE)
+    elif mode == "redone":
         todo = sys.argv[3:]
         found = find([photo(n) for n in todo])
         added, report = redo(todo, sys.argv[2], rows, found, named)
         drop = set(todo)
-    elif mode == "piezas":
-        todo = sorted(K.PIEZA_DE)
+    elif mode == "pieces":
+        todo = sorted(K.PIECE_OF)
         found = find([photo(n) for n in todo])
         added, report = pieces(rows, found)
         drop = set(todo)

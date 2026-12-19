@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
-HOME = os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto"))
+HOME = os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project"))
 CROPS = os.path.join(HOME, "crops")
 OUT = os.path.join(HOME, "_faces")
 MOD = os.path.join(OUT, "models", "buffalo_l")

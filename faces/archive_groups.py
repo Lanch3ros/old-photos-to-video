@@ -8,10 +8,10 @@ Each row of a sheet shows up to 8 faces of the group, spread over the years (dat
 Suggestions come only from the user's earlier answers (refs.py): a group holding the reference
 faces of the grandmother or grandfather says so; nothing is judged by looking at faces.
 
-Writes _faces/archivo/grupos.json (face -> group), archivo/grupos-de-caras.csv and the sheets
-archivo/revision/grupos-de-caras-NN.jpg.
+Writes _faces/archive/groups.json (face -> group), archive/face-groups.csv and the sheets
+archive/review/face-groups-NN.jpg.
 
-    venv/bin/python archive_groups.py [--umbral 0.40] [--probar]
+    venv/bin/python archive_groups.py [--threshold 0.45] [--try]
 """
 import argparse
 import csv
@@ -25,12 +25,12 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from refs import REFS
 
-HOME = os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto"))
+HOME = os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project"))
 FACES = os.path.join(HOME, "_faces")
-DATA = os.path.join(FACES, "archivo")
-ARCH = os.path.join(HOME, "archivo")
-FOTOS = os.path.join(ARCH, "fotos")
-FECHAS = os.path.join(ARCH, "_trabajo", "fechas.json")
+DATA = os.path.join(FACES, "archive")
+ARCH = os.path.join(HOME, "archive")
+PHOTOS = os.path.join(ARCH, "photos")
+DATES = os.path.join(ARCH, "_work", "dates.json")
 GOOD = dict(iod=22, score=0.6, blur=20, yaw=1.5)
 SAMPLES, THUMB, PER_SHEET = 8, 112, 15
 MIN_PHOTOS = 3          # smaller groups are left for the tagging step (matched to named groups, reviewed)
@@ -38,8 +38,8 @@ FONT = "/System/Library/Fonts/Supplemental/Arial.ttf"
 
 
 def load():
-    rows = list(csv.DictReader(open(os.path.join(DATA, "caras.csv"))))
-    E = np.load(os.path.join(DATA, "caras.npy")).astype(np.float32)
+    rows = list(csv.DictReader(open(os.path.join(DATA, "faces.csv"))))
+    E = np.load(os.path.join(DATA, "faces.npy")).astype(np.float32)
     E /= np.linalg.norm(E, axis=1, keepdims=True)
     return rows, E
 
@@ -52,8 +52,8 @@ def good_mask(rows):
 
 def reference_sets(rows, E):
     """The user's reference faces (refs.py, numbered on the old crops) found again in the archive:
-    the same photo's face most like the old one. Family-photo faces go to abuela / abuelo when they
-    match those strongly, else to 'hijo' (one of the four children), as match.py did."""
+    the same photo's face most like the old one. Family-photo faces go to grandmother / grandfather when they
+    match those strongly, else to 'child' (one of the four children), as match.py did."""
     old_rows = list(csv.DictReader(open(os.path.join(FACES, "faces.csv"))))
     old_E = np.load(os.path.join(FACES, "faces.npy")).astype(np.float32)
     old_E /= np.linalg.norm(old_E, axis=1, keepdims=True)
@@ -70,15 +70,15 @@ def reference_sets(rows, E):
         sims = E[cand] @ old_E[o]
         if sims.max() >= 0.7:
             found[(fn, i)] = (cand[int(sims.argmax())], g, cap)
-    sets = {"abuela": [], "abuelo": [], "hijo": [], "no": []}
+    sets = {"grandmother": [], "grandfather": [], "child": [], "no": []}
     for j, g, _ in found.values():
-        if g in ("abuela", "abuelo", "no"):
+        if g in ("grandmother", "grandfather", "no"):
             sets[g].append(j)
     base = {g: list(v) for g, v in sets.items()}
     for j, g, _ in found.values():
         if g == "fam":
-            sa, so = (E[base["abuela"]] @ E[j]).max(), (E[base["abuelo"]] @ E[j]).max()
-            sets["abuela" if sa >= 0.40 and sa > so else "abuelo" if so >= 0.40 else "hijo"].append(j)
+            sa, so = (E[base["grandmother"]] @ E[j]).max(), (E[base["grandfather"]] @ E[j]).max()
+            sets["grandmother" if sa >= 0.40 and sa > so else "grandfather" if so >= 0.40 else "child"].append(j)
     return sets
 
 
@@ -117,9 +117,9 @@ def cluster(E, files, thr, avg_min=0.30, k=10):
 
 def dates():
     """Photo -> (sortable year, label) from the dates step; album order when it is missing."""
-    if os.path.exists(FECHAS):
-        d = json.load(open(FECHAS))
-        return {k: (v["anio"], v["etiqueta"]) for k, v in d.items() if v.get("anio")}
+    if os.path.exists(DATES):
+        d = json.load(open(DATES))
+        return {k: (v["year"], v["label"]) for k, v in d.items() if v.get("year")}
     return {}
 
 
@@ -129,7 +129,7 @@ def order_key(fn):
 
 
 def thumb(fn, r, size):
-    with Image.open(os.path.join(FOTOS, fn[:2], fn + ".jpg")) as im:
+    with Image.open(os.path.join(PHOTOS, fn[:2], fn + ".jpg")) as im:
         im = im.convert("RGB")
         x1, y1, x2, y2 = (float(r[k]) for k in ("x1", "y1", "x2", "y2"))
         if int(r["rot"]):          # boxes are in the turned photo (rare): turn it the same way
@@ -163,19 +163,19 @@ def draw_sheets(groups, rows, when, sugg, out_dir):
             if k % 2:
                 d.rectangle((0, y - 5, W, y + rowh - 6), fill=(242, 242, 242))
             d.text((12, y + 4), str(g["num"]), fill="black", font=f_big)
-            d.text((12, y + 56), f"{g['fotos']} fotos", fill="black", font=f_mid)
-            if g["anios"]:
-                d.text((12, y + 80), g["anios"], fill="black", font=f_mid)
+            d.text((12, y + 56), f"{g['photos']} photos", fill="black", font=f_mid)
+            if g["years"]:
+                d.text((12, y + 80), g["years"], fill="black", font=f_mid)
             if sugg.get(g["num"]):
                 for t, line in enumerate(sugg[g["num"]].split("\n")):
                     d.text((12, y + 106 + 18 * t), line, fill=(160, 0, 0), font=f_small)
-            for t, j in enumerate(g["muestras"]):
+            for t, j in enumerate(g["samples"]):
                 x = left + t * (THUMB + 8)
                 sheet.paste(thumb(rows[j]["file"], rows[j], THUMB), (x, y))
                 lab = when.get(rows[j]["file"], (None, ""))[1]
                 d.text((x, y + THUMB + 3), lab or "", fill="black", font=f_small)
                 d.text((x, y + THUMB + 19), rows[j]["file"], fill=(90, 90, 90), font=f_small)
-        p = os.path.join(out_dir, f"grupos-de-caras-{s0 // PER_SHEET + 1:02d}.jpg")
+        p = os.path.join(out_dir, f"face-groups-{s0 // PER_SHEET + 1:02d}.jpg")
         sheet.save(p, quality=88)
         paths.append(p)
     return paths
@@ -183,8 +183,8 @@ def draw_sheets(groups, rows, when, sugg, out_dir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--umbral", type=float, default=0.45)
-    ap.add_argument("--probar", action="store_true", help="only report purity for several thresholds")
+    ap.add_argument("--threshold", type=float, default=0.45)
+    ap.add_argument("--try", dest="try_", action="store_true", help="only report purity for several thresholds")
     a = ap.parse_args()
     rows, E = load()
     good = np.where(good_mask(rows))[0]
@@ -192,7 +192,7 @@ def main():
     sets = reference_sets(rows, E)
     print("faces", len(rows), "clear", len(good), "refs", {g: len(v) for g, v in sets.items()})
     pos = {j: i for i, j in enumerate(good)}
-    for thr in ([0.40, 0.45, 0.50] if a.probar else [a.umbral]):
+    for thr in ([0.40, 0.45, 0.50] if a.try_ else [a.threshold]):
         cl = [[good[i] for i in m] for m in cluster(E[good], files, thr)]
         where = {j: c for c, m in enumerate(cl) for j in m}
         report = {}
@@ -202,9 +202,9 @@ def main():
                     if len({g for g, v in sets.items() if g != "no" for j in v if where.get(j) == c}) > 1)
         multi = sum(1 for m in cl if len(m) >= 2)
         print(f"thr {thr:.2f}: groups>=2 {multi}, singletons {len(cl) - multi}, groups mixing ref people "
-              f"{mixed}; abuela {dict(report['abuela'])} abuelo {dict(report['abuelo'])} "
-              f"hijo {dict(report['hijo'])} no {dict(report['no'])}")
-    if a.probar:
+              f"{mixed}; grandmother {dict(report['grandmother'])} grandfather {dict(report['grandfather'])} "
+              f"child {dict(report['child'])} no {dict(report['no'])}")
+    if a.try_:
         return
     when = dates()
     groups = sorted([m for m in cl if len(m) >= MIN_PHOTOS], key=lambda m: (-len(m), min(order_key(rows[j]["file"])
@@ -212,36 +212,36 @@ def main():
     out, sugg, recs = [], {}, []
     for num, m in enumerate(groups, 1):
         yrs = sorted(when[rows[j]["file"]][0] for j in m if rows[j]["file"] in when)
-        anios = (f"{yrs[0]}" if yrs[0] == yrs[-1] else f"{yrs[0]}–{yrs[-1]}") if yrs else ""
+        years = (f"{yrs[0]}" if yrs[0] == yrs[-1] else f"{yrs[0]}–{yrs[-1]}") if yrs else ""
         tags = []
         has = {g: any(j in m for j in sets[g]) for g in sets}
-        if has["abuela"]:
-            tags.append("tiene tu referencia\nde la abuela")
-        if has["abuelo"]:
-            tags.append("tiene tu referencia\ndel abuelo")
-        if has["hijo"] and not (has["abuela"] or has["abuelo"]):
-            tags.append("cara de las fotos de\nlos 4 hijos (#37/#40/#44)")
-        if has["no"] and not (has["abuela"] or has["abuelo"] or has["hijo"]):
-            tags.append("tiene una cara que\nmarcaste como no familia")
+        if has["grandmother"]:
+            tags.append("holds your reference\nface of grandma")
+        if has["grandfather"]:
+            tags.append("holds your reference\nface of grandpa")
+        if has["child"] and not (has["grandmother"] or has["grandfather"]):
+            tags.append("a face from the photos\nof the 4 children (#37/#40/#44)")
+        if has["no"] and not (has["grandmother"] or has["grandfather"] or has["child"]):
+            tags.append("holds a face you\nmarked as not family")
         if tags:
             sugg[num] = "\n".join(tags[:2])
-        out.append({"num": num, "fotos": len(m), "anios": anios, "muestras": pick_samples(m, rows, when)})
-        recs.append({"grupo": num, "fotos": len(m), "años": anios,
-                     "sugerencia": " / ".join(t.replace("\n", " ") for t in tags), "nombre": "",
-                     "muestras": " ".join(rows[j]["file"] for j in out[-1]["muestras"])})
-    os.makedirs(os.path.join(ARCH, "revision"), exist_ok=True)
-    for p in os.listdir(os.path.join(ARCH, "revision")):
-        if p.startswith("grupos-de-caras-"):
-            os.remove(os.path.join(ARCH, "revision", p))
-    paths = draw_sheets(out, rows, when, sugg, os.path.join(ARCH, "revision"))
-    with open(os.path.join(ARCH, "grupos-de-caras.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, ["grupo", "fotos", "años", "sugerencia", "nombre", "muestras"])
+        out.append({"num": num, "photos": len(m), "years": years, "samples": pick_samples(m, rows, when)})
+        recs.append({"group": num, "photos": len(m), "years": years,
+                     "suggestion": " / ".join(t.replace("\n", " ") for t in tags), "name": "",
+                     "samples": " ".join(rows[j]["file"] for j in out[-1]["samples"])})
+    os.makedirs(os.path.join(ARCH, "review"), exist_ok=True)
+    for p in os.listdir(os.path.join(ARCH, "review")):
+        if p.startswith("face-groups-"):
+            os.remove(os.path.join(ARCH, "review", p))
+    paths = draw_sheets(out, rows, when, sugg, os.path.join(ARCH, "review"))
+    with open(os.path.join(ARCH, "face-groups.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, ["group", "photos", "years", "suggestion", "name", "samples"])
         w.writeheader()
         w.writerows(recs)
     face_group = {f"{rows[j]['file']}:{rows[j]['face']}": num for num, m in enumerate(groups, 1) for j in m}
-    json.dump({"umbral": a.umbral, "grupos": face_group,
+    json.dump({"threshold": a.threshold, "groups": face_group,
                "refs": {g: [f"{rows[j]['file']}:{rows[j]['face']}" for j in v] for g, v in sets.items()}},
-              open(os.path.join(DATA, "grupos.json"), "w"), indent=0)
+              open(os.path.join(DATA, "groups.json"), "w"), indent=0)
     print(f"{len(groups)} groups on {len(paths)} sheets; {sum(len(m) for m in groups)} faces grouped")
 
 

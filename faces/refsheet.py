@@ -1,4 +1,4 @@
-"""<proyecto>/referencias.jpg : every reference face, grouped, so the user can check them."""
+"""<project>/references.jpg : every reference face, grouped, so the user can check them."""
 import csv, os
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -8,14 +8,14 @@ from refs import REFS
 F = list(csv.DictReader(open(os.path.join(OUT, "faces.csv"))))
 idx = {(r["file"], int(r["face"])): i for i, r in enumerate(F)}
 E = np.load(os.path.join(OUT, "faces.npy")); E /= np.linalg.norm(E, axis=1, keepdims=True)
-base = {g: [idx[(f, i)] for f, i, gg, _ in REFS if gg == g] for g in ("abuela", "abuelo")}
+base = {g: [idx[(f, i)] for f, i, gg, _ in REFS if gg == g] for g in ("grandmother", "grandfather")}
 FONT = "/System/Library/Fonts/Supplemental/Arial.ttf"
 f_t, f_h, f_c = (ImageFont.truetype(FONT.replace("Arial", "Arial Bold"), 34),
                  ImageFont.truetype(FONT.replace("Arial", "Arial Bold"), 24), ImageFont.truetype(FONT, 19))
 
 def assigned(j):
-    sa, so = (E[base["abuela"]] @ E[j]).max(), (E[base["abuelo"]] @ E[j]).max()
-    return "→ abuela" if sa >= 0.40 and sa > so else "→ abuelo" if so >= 0.40 else "→ hijo/a"
+    sa, so = (E[base["grandmother"]] @ E[j]).max(), (E[base["grandfather"]] @ E[j]).max()
+    return "→ grandma" if sa >= 0.40 and sa > so else "→ grandpa" if so >= 0.40 else "→ child"
 
 def face(fn, i):
     r = F[idx[(fn, i)]]
@@ -28,10 +28,10 @@ def face(fn, i):
     c = img[int(max(0, cy - s)):int(min(h, cy + s)), int(max(0, cx - s)):int(min(w, cx + s))]
     return Image.fromarray(cv2.cvtColor(c, cv2.COLOR_BGR2RGB)).resize((190, 190), Image.LANCZOS)
 
-SECTIONS = [("FAMILIA · abuela: #7 y la novia de #14, #16, #17, #18", "abuela", (30, 140, 60)),
-            ("FAMILIA · abuelo: el novio de #14, #16, #17, #18", "abuelo", (30, 140, 60)),
-            ("FAMILIA · todas las caras de #37, #40 y #44 (la flecha dice a quién se parece más)", "fam", (30, 140, 60)),
-            ("NO FAMILIA · #1, #4, #5, #6 y el señor de #25", "no", (200, 40, 40))]
+SECTIONS = [("FAMILY · grandma: #7 and the bride of #14, #16, #17, #18", "grandmother", (30, 140, 60)),
+            ("FAMILY · grandpa: the groom of #14, #16, #17, #18", "grandfather", (30, 140, 60)),
+            ("FAMILY · every face of #37, #40 and #44 (the arrow says who it looks most like)", "fam", (30, 140, 60)),
+            ("NOT FAMILY · #1, #4, #5, #6 and the man in #25", "no", (200, 40, 40))]
 COLS, TW, TH = 9, 210, 250
 blocks = []
 for title, g, col in SECTIONS:
@@ -51,10 +51,10 @@ for title, g, col in SECTIONS:
     blocks.append(blk)
 W = blocks[0].width
 head = Image.new("RGB", (W, 70), "white")
-ImageDraw.Draw(head).text((20, 18), "Caras de referencia para reconocer a la familia", font=f_t, fill="black")
+ImageDraw.Draw(head).text((20, 18), "Reference faces for recognising the family", font=f_t, fill="black")
 sheet = Image.new("RGB", (W, 70 + sum(b.height for b in blocks) + 10), "white")
 y = 0
 for b in [head] + blocks:
     sheet.paste(b, (0, y)); y += b.height
-sheet.save(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto") + "/referencias.jpg"), quality=88)
+sheet.save(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project") + "/references.jpg"), quality=88)
 print(sheet.size)

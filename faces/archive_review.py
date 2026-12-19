@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """archive_review.py : review page for the doubtful faces of the archive, like the contact sheet.
 
-Served from 127.0.0.1 only (nothing leaves the Mac). Faces come from caras-nombres.json
+Served from 127.0.0.1 only (nothing leaves the Mac). Faces come from face-names.json
 (archive_names.py): the doubtful ones by suggested person, the babies, group 36 and, last, the
 faces named by likeness for an optional look. Every key press is saved at once to
-_faces/archivo/revision-caras.csv, so the page can be closed and opened again; archive_names.py
+_faces/archive/face-review.csv, so the page can be closed and opened again; archive_names.py
 reads that file and the answers win over everything else.
 
 Keys: S or Enter = yes (the first suggestion), 1-6 = that suggestion, N = no / not known,
 X = not a face, E = type another name, Backspace = clear, Space = the whole photo,
 A = all the faces still unanswered in this section are this person, Tab = next section.
 
-    venv/bin/python archive_review.py [--no-abrir] [--nuevas]
+    venv/bin/python archive_review.py [--no-open] [--repeated] [--new]
 """
 import argparse
 import csv
@@ -29,23 +29,23 @@ from PIL import Image, ImageOps
 
 import group_names as N
 
-HOME = os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto"))
-DATA = os.path.join(HOME, "_faces", "archivo")
-FOTOS = os.path.join(HOME, "archivo", "fotos")
-CACHE = os.path.join(DATA, "revision")
-ANSWERS = os.path.join(DATA, "revision-caras.csv")
+HOME = os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project"))
+DATA = os.path.join(HOME, "_faces", "archive")
+PHOTOS = os.path.join(HOME, "archive", "photos")
+CACHE = os.path.join(DATA, "review")
+ANSWERS = os.path.join(DATA, "face-review.csv")
 PORTS = range(8781, 8791)
-FIELDS = ["cara", "archivo", "respuesta", "nombre", "hora"]
+FIELDS = ["face_key", "file", "answer", "name", "time"]
 FACE_PX, PHOTO_PX, BIG_PX = 220, 640, 2000
-ORDER = [N.ABUELO, N.ABUELA, N.HIJO_1, N.HIJO_2, N.HIJO_3, N.HIJO_4]
+ORDER = [N.GRANDFATHER, N.GRANDMOTHER, N.CHILD_1, N.CHILD_2, N.CHILD_3, N.CHILD_4]
 
-
-TRASH = os.path.expanduser("~/.Trash/archivo - fotos reemplazadas 2026-12-12")   # crops cut into prints
+# crops that were later cut into their prints were moved out of the archive; their faces still show
+REPLACED = os.path.expanduser(os.environ.get("ARCHIVE_REPLACED", os.path.join(HOME, "archive", "_replaced")))
 
 
 def photo_path(fn):
-    p = os.path.join(FOTOS, fn[:2], fn + ".jpg")
-    return p if os.path.exists(p) else os.path.join(TRASH, fn + ".jpg")
+    p = os.path.join(PHOTOS, fn[:2], fn + ".jpg")
+    return p if os.path.exists(p) else os.path.join(REPLACED, fn + ".jpg")
 
 
 def face_crop(job):
@@ -83,113 +83,113 @@ def safe(key):
 
 def repeated(recs):
     """Faces of single prints (not multi-print crops) where the same name is on two or more faces."""
-    sys.path.insert(0, os.path.join(HOME, "archivo", "_trabajo"))
+    sys.path.insert(0, os.path.join(HOME, "archive", "_work"))
     import classification as K
     by = {}
     for r in recs:
-        if r["estado"] in ("grupo", "auto", "revisado") and r["nombre"] and r["file"] not in K.VARIAS:
-            by.setdefault((r["file"], r["nombre"]), []).append(r)
+        if r["status"] in ("group", "auto", "reviewed") and r["name"] and r["file"] not in K.MULTI:
+            by.setdefault((r["file"], r["name"]), []).append(r)
     return [r for rs in by.values() if len(rs) > 1 for r in rs]
 
 
-HIJO_3_BORN = "1972-11-30"      # the third child's birth date (set yours): babies after it get a second look
+CHILD_3_BORN = "1972-11-30"     # the third child's birth date (set yours): babies after it get a second look
 
 
-def babies_after_hijo_3(recs, fechas, already):
+def babies_after_child_3(recs, dates, already):
     """Babies tagged as the second child in photos from after the third child was born: on the first page
     the same key could mean either of them, so these are worth a second look."""
-    return [r for r in recs if r.get("propuesta") == "revisar" and r["motivo"].startswith("bebé")
-            and r["nombre"] == N.HIJO_2 and r["cara"] not in already
-            and (fechas.get(r["file"], {}).get("fecha") or "") >= HIJO_3_BORN[:7]]
+    return [r for r in recs if r.get("proposal") == "review" and r["reason"].startswith("baby")
+            and r["name"] == N.CHILD_2 and r["face_key"] not in already
+            and (dates.get(r["file"], {}).get("date") or "") >= CHILD_3_BORN[:7]]
 
 
-def build_items(repetidas=False, nuevas=False):
-    recs = json.load(open(os.path.join(DATA, "caras-nombres.json")))
-    fechas = json.load(open(os.path.join(HOME, "archivo", "_trabajo", "fechas.json")))
-    raw = {f"{r['file']}:{r['face']}": r for r in csv.DictReader(open(os.path.join(DATA, "caras.csv")))}
-    by_key = {r["cara"]: r for r in recs}
-    if repetidas:
+def build_items(repeated_only=False, new_only=False):
+    recs = json.load(open(os.path.join(DATA, "face-names.json")))
+    dates = json.load(open(os.path.join(HOME, "archive", "_work", "dates.json")))
+    raw = {f"{r['file']}:{r['face']}": r for r in csv.DictReader(open(os.path.join(DATA, "faces.csv")))}
+    if repeated_only:
         want = repeated(recs)
-        extra = babies_after_hijo_3(recs, fechas, {r["cara"] for r in want})
+        extra = babies_after_child_3(recs, dates, {r["face_key"] for r in want})
         want += extra
-        extra = {r["cara"] for r in extra}
+        extra = {r["face_key"] for r in extra}
     else:
-        want = [r for r in recs if r["propuesta"] in ("revisar", "auto")]
-        if nuevas:   # 2026-12-12: only faces not answered yet, and named-by-likeness ones only if new
+        want = [r for r in recs if r["proposal"] in ("review", "auto")]
+        if new_only:   # 2026-12-12: only faces not answered yet, and named-by-likeness ones only if new
             before = {f"{r['file']}:{r['face']}" for r in
-                      csv.DictReader(open(os.path.join(DATA, "caras.antes-2026-12-12.csv")))}
+                      csv.DictReader(open(os.path.join(DATA, "faces.before-2026-12-12.csv")))}
             done = load_answers()
-            want = [r for r in want if r["cara"] not in done and (r["propuesta"] == "revisar" or r["cara"] not in before)]
+            want = [r for r in want if r["face_key"] not in done and
+                    (r["proposal"] == "review" or r["face_key"] not in before)]
     items, crops, photos = [], {}, set()
     for r in want:
-        motivo = r["motivo"]
-        if repetidas and r["cara"] in extra:
-            sec = "bebes72"
-            motivo = ("Lo marcaste como el segundo hijo, pero la foto es de después de que naciera el tercero, "
-                      "y en la otra página la tecla 2 no era siempre la misma persona.")
-            r = dict(r, sugerencias=list(dict.fromkeys([r["nombre"]] + N.HIJOS)), propuesta="repetida",
-                     nombre_propuesto="")
-        elif repetidas:
-            sec = "repetidas"
-            others = [x["cara"] for x in want if x["file"] == r["file"] and x["nombre"] == r["nombre"]
-                      and x["cara"] != r["cara"]]
-            motivo = (f"En esta foto hay otra cara con el nombre de {r['nombre']} ({', '.join(others)}): "
-                      "solo una puede ser esa persona.")
-            alts = N.HIJOS if r["nombre"] in N.HIJOS else r["sugerencias"]
-            r = dict(r, sugerencias=list(dict.fromkeys([r["nombre"]] + list(alts)))[:6],
-                     propuesta="repetida", nombre_propuesto="")
-        elif r["propuesta"] == "auto":
+        reason = r["reason"]
+        if repeated_only and r["face_key"] in extra:
+            sec = "babies72"
+            reason = ("You marked this as the second child, but the photo is from after the third was born, "
+                      "and on the other page key 2 was not always the same person.")
+            r = dict(r, suggestions=list(dict.fromkeys([r["name"]] + N.CHILDREN)), proposal="repeated",
+                     proposed_name="")
+        elif repeated_only:
+            sec = "repeated"
+            others = [x["face_key"] for x in want if x["file"] == r["file"] and x["name"] == r["name"]
+                      and x["face_key"] != r["face_key"]]
+            reason = (f"Another face in this photo has the name {r['name']} ({', '.join(others)}): "
+                      "only one of them can be that person.")
+            alts = N.CHILDREN if r["name"] in N.CHILDREN else r["suggestions"]
+            r = dict(r, suggestions=list(dict.fromkeys([r["name"]] + list(alts)))[:6],
+                     proposal="repeated", proposed_name="")
+        elif r["proposal"] == "auto":
             sec = "auto"
-        elif motivo.startswith("bebé"):
-            sec = "bebes"
-        elif motivo.startswith("Grupo 36"):
+        elif reason.startswith("baby"):
+            sec = "babies"
+        elif reason.startswith("Group 36"):
             sec = "g36"
         else:
-            sec = r["sugerencias"][0] if r["sugerencias"] else "otros"
-        f = fechas.get(r["file"], {})
+            sec = r["suggestions"][0] if r["suggestions"] else "others"
+        f = dates.get(r["file"], {})
         W, H = r["size"]
         x1, y1, x2, y2 = r["box"]
         items.append({
-            "cara": r["cara"], "file": r["file"], "sec": sec, "fecha": f.get("etiqueta", ""),
-            "texto": f.get("texto", ""), "motivo": motivo, "s1": r["s1"],
-            "auto": r["nombre_propuesto"] if r["propuesta"] == "auto" else "",
-            "sug": r["sugerencias"] if r["propuesta"] != "auto" else [r["nombre_propuesto"]] + [
-                s for s in r["sugerencias"] if s != r["nombre_propuesto"]],
+            "face_key": r["face_key"], "file": r["file"], "sec": sec, "date": f.get("label", ""),
+            "text": f.get("text", ""), "reason": reason, "s1": r["s1"],
+            "auto": r["proposed_name"] if r["proposal"] == "auto" else "",
+            "sug": r["suggestions"] if r["proposal"] != "auto" else [r["proposed_name"]] + [
+                s for s in r["suggestions"] if s != r["proposed_name"]],
             "box": [x1 / W, y1 / H, (x2 - x1) / W, (y2 - y1) / H],
-            "parecida": {n: safe(k) for n, k in r.get("parecida", {}).items()},
-            "orden": (f.get("anio") or 9999, r["file"], x1) if not repetidas else (r["file"], x1),
+            "closest": {n: safe(k) for n, k in r.get("closest", {}).items()},
+            "order": (f.get("year") or 9999, r["file"], x1) if not repeated_only else (r["file"], x1),
         })
         photos.add(r["file"])
-        for k in [r["cara"]] + list(r.get("parecida", {}).values()):
+        for k in [r["face_key"]] + list(r.get("closest", {}).values()):
             q = raw[k]
             crops[k] = (k, q["file"], int(q["rot"]), [float(q[c]) for c in ("x1", "y1", "x2", "y2")],
-                        os.path.join(CACHE, "caras", safe(k) + ".jpg"))
-    items.sort(key=lambda it: it["orden"])
+                        os.path.join(CACHE, "faces", safe(k) + ".jpg"))
+    items.sort(key=lambda it: it["order"])
     count = {}
     for it in items:
         count[it["sec"]] = count.get(it["sec"], 0) + 1
-    people = ORDER + sorted((p for p in count if p not in ORDER and p not in ("otros", "bebes", "g36", "auto", "repetidas", "bebes72")), key=lambda p: (-count[p], p))
+    special = ("others", "babies", "g36", "auto", "repeated", "babies72")
+    people = ORDER + sorted((p for p in count if p not in ORDER and p not in special), key=lambda p: (-count[p], p))
     for it in items:
-        del it["orden"]
-    sections = [{"id": p, "titulo": p} for p in people if any(it["sec"] == p for it in items)]
-    for sid, title in (("repetidas", "La misma persona dos veces en una foto"),
-                       ("bebes72", "Bebés nacidos después del tercer hijo"),
-                       ("otros", "Otras caras"), ("bebes", "Bebés"), ("g36", "Grupo 36"),
-                       ("auto", "Nombradas por parecido (repaso opcional)")):
+        del it["order"]
+    sections = [{"id": p, "title": p} for p in people if any(it["sec"] == p for it in items)]
+    for sid, title in (("repeated", "The same person twice in one photo"),
+                       ("babies72", "Babies born after the third child"),
+                       ("others", "Other faces"), ("babies", "Babies"), ("g36", "Group 36"),
+                       ("auto", "Named by likeness (optional check)")):
         if any(it["sec"] == sid for it in items):
-            sections.append({"id": sid, "titulo": title})
-    os.makedirs(os.path.join(CACHE, "caras"), exist_ok=True)
-    os.makedirs(os.path.join(CACHE, "fotos"), exist_ok=True)
-    os.makedirs(os.path.join(CACHE, "grandes"), exist_ok=True)
+            sections.append({"id": sid, "title": title})
+    for sub in ("faces", "photos", "large"):
+        os.makedirs(os.path.join(CACHE, sub), exist_ok=True)
     jobs_c = [c for c in crops.values() if not os.path.exists(c[4])]
-    jobs_p = [(fn, PHOTO_PX, os.path.join(CACHE, "fotos", fn + ".jpg")) for fn in photos
-              if not os.path.exists(os.path.join(CACHE, "fotos", fn + ".jpg"))]
+    jobs_p = [(fn, PHOTO_PX, os.path.join(CACHE, "photos", fn + ".jpg")) for fn in photos
+              if not os.path.exists(os.path.join(CACHE, "photos", fn + ".jpg"))]
     if jobs_c or jobs_p:
         print(f"Making {len(jobs_c)} face crops and {len(jobs_p)} photo thumbnails ...", flush=True)
         with ProcessPoolExecutor(os.cpu_count()) as ex:
             list(ex.map(face_crop, jobs_c, chunksize=8))
             list(ex.map(shrink, jobs_p, chunksize=4))
-    names = sorted(set(N.PERSONAS) | {n for it in items for n in it["sug"]})
+    names = sorted(set(N.PEOPLE) | {n for it in items for n in it["sug"]})
     return items, sections, names, {safe(k) for k in crops}, photos
 
 
@@ -197,7 +197,7 @@ def load_answers():
     out = {}
     if os.path.exists(ANSWERS):
         for r in csv.DictReader(open(ANSWERS, encoding="utf-8")):
-            out[r["cara"]] = r
+            out[r["face_key"]] = r
     return out
 
 
@@ -234,18 +234,18 @@ class Handler(BaseHTTPRequestHandler):
         app, path = self.app, unquote(urlparse(self.path).path)
         if path == "/":
             return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
-        if path == "/api/estado":
+        if path == "/api/state":
             with app["lock"]:
-                body = json.dumps({"items": app["items"], "secciones": app["sections"], "nombres": app["names"],
-                                   "respuestas": app["shown"]}, ensure_ascii=False).encode()
+                body = json.dumps({"items": app["items"], "sections": app["sections"], "names": app["names"],
+                                   "answers": app["shown"]}, ensure_ascii=False).encode()
             return self.send(200, body, "application/json; charset=utf-8")
         name = os.path.basename(path)[:-4] if path.endswith(".jpg") else None
-        if path.startswith("/cara/") and name in app["crops"]:
-            f = os.path.join(CACHE, "caras", name + ".jpg")
-        elif path.startswith("/foto/") and name in app["photos"]:
-            f = os.path.join(CACHE, "fotos", name + ".jpg")
-        elif path.startswith("/grande/") and name in app["photos"]:
-            f = os.path.join(CACHE, "grandes", name + ".jpg")
+        if path.startswith("/face/") and name in app["crops"]:
+            f = os.path.join(CACHE, "faces", name + ".jpg")
+        elif path.startswith("/photo/") and name in app["photos"]:
+            f = os.path.join(CACHE, "photos", name + ".jpg")
+        elif path.startswith("/large/") and name in app["photos"]:
+            f = os.path.join(CACHE, "large", name + ".jpg")
             shrink((name, BIG_PX, f))
         else:
             return self.send(404, b"not found", "text/plain")
@@ -258,47 +258,47 @@ class Handler(BaseHTTPRequestHandler):
         ctype = self.headers.get("Content-Type", "").split(";")[0].strip()
         if not self.allowed() or ctype != "application/json":   # a JSON body can't come from another site
             return self.send(403, b"forbidden", "text/plain")
-        if urlparse(self.path).path != "/api/respuesta":
+        if urlparse(self.path).path != "/api/answer":
             return self.send(404, b"not found", "text/plain")
         try:
             d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-            cara, resp = d["cara"], d.get("respuesta", "")
-            nombre = " ".join(str(d.get("nombre") or "").split())[:80]
-            if cara not in self.app["files"] or resp not in ("nombre", "no", "no-cara", "") or \
-                    (resp == "nombre" and not nombre):
-                raise ValueError(cara)
+            key, resp = d["face_key"], d.get("answer", "")
+            name = " ".join(str(d.get("name") or "").split())[:80]
+            if key not in self.app["files"] or resp not in ("name", "no", "not-a-face", "") or \
+                    (resp == "name" and not name):
+                raise ValueError(key)
         except (ValueError, KeyError, TypeError):
             return self.send(400, b"bad request", "text/plain")
         with self.app["lock"]:
             if resp:
-                self.app["answers"][cara] = {"cara": cara, "archivo": self.app["files"][cara], "respuesta": resp,
-                                             "nombre": nombre if resp == "nombre" else "",
-                                             "hora": time.strftime("%Y-%m-%d %H:%M:%S")}
-                self.app["shown"][cara] = self.app["answers"][cara]
+                self.app["answers"][key] = {"face_key": key, "file": self.app["files"][key], "answer": resp,
+                                            "name": name if resp == "name" else "",
+                                            "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+                self.app["shown"][key] = self.app["answers"][key]
             else:
-                self.app["answers"].pop(cara, None)
-                self.app["shown"].pop(cara, None)
+                self.app["answers"].pop(key, None)
+                self.app["shown"].pop(key, None)
             save_answers(self.app["answers"])
         self.send(200, b'{"ok": true}', "application/json")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--no-abrir", action="store_true", help="do not open the browser")
-    ap.add_argument("--repetidas", action="store_true",
+    ap.add_argument("--no-open", action="store_true", help="do not open the browser")
+    ap.add_argument("--repeated", action="store_true",
                     help="only the single prints where one name is on two faces")
-    ap.add_argument("--nuevas", action="store_true",
+    ap.add_argument("--new", action="store_true",
                     help="only the faces added on 2026-12-12 and the doubtful ones not answered yet")
     a = ap.parse_args()
-    items, sections, names, crops, photos = build_items(a.repetidas, a.nuevas)
+    items, sections, names, crops, photos = build_items(a.repeated, a.new)
     answers = load_answers()
     shown = answers
-    if a.repetidas:       # those faces start unanswered, except answers given since the first page was done
-        mine = {it["cara"] for it in items}
-        cutoff = max((v["hora"] for k, v in answers.items() if k not in mine), default="")
-        shown = {k: v for k, v in answers.items() if k in mine and v["hora"] > cutoff}
+    if a.repeated:        # those faces start unanswered, except answers given since the first page was done
+        mine = {it["face_key"] for it in items}
+        cutoff = max((v["time"] for k, v in answers.items() if k not in mine), default="")
+        shown = {k: v for k, v in answers.items() if k in mine and v["time"] > cutoff}
     app = {"items": items, "sections": sections, "names": names, "crops": crops, "photos": photos,
-           "files": {it["cara"]: it["file"] for it in items}, "answers": answers, "shown": shown,
+           "files": {it["face_key"]: it["file"] for it in items}, "answers": answers, "shown": shown,
            "lock": threading.Lock()}
     for port in PORTS:
         try:
@@ -311,10 +311,10 @@ def main():
     app["hosts"] = {f"127.0.0.1:{port}", f"localhost:{port}"}
     Handler.app = app
     url = f"http://127.0.0.1:{port}/"
-    pending = sum(1 for it in items if it["sec"] != "auto" and it["cara"] not in app["shown"])
+    pending = sum(1 for it in items if it["sec"] != "auto" and it["face_key"] not in app["shown"])
     print(f"{len(items)} faces ({pending} to answer) in {len(sections)} sections. Answers go to {ANSWERS}")
     print(f"Open {url}  (Ctrl+C to stop)", flush=True)
-    if not a.no_abrir:
+    if not a.no_open:
         webbrowser.open(url)
     try:
         httpd.serve_forever()
@@ -323,7 +323,7 @@ def main():
 
 
 PAGE = r"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><title>Revisión de caras</title>
+<html lang="en"><head><meta charset="utf-8"><title>Face review</title>
 <style>
 body{margin:0;font:13px -apple-system,system-ui,sans-serif;background:#1c1c1c;color:#ddd}
 header{position:sticky;top:0;z-index:5;background:#111;padding:8px 12px;border-bottom:1px solid #333}
@@ -339,8 +339,8 @@ header{position:sticky;top:0;z-index:5;background:#111;padding:8px 12px;border-b
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;padding:12px}
 .cell{background:#272727;border:3px solid #272727;border-radius:6px;padding:6px;cursor:pointer}
 .cell.cur{outline:3px solid #fc3;outline-offset:1px}
-.cell.si{border-color:#3a9a55}.cell.otro{border-color:#3a74c4}.cell.no,.cell.nocara{border-color:#a33}
-.cell.no .pics,.cell.nocara .pics{opacity:.35}
+.cell.yes{border-color:#3a9a55}.cell.other{border-color:#3a74c4}.cell.no,.cell.notface{border-color:#a33}
+.cell.no .pics,.cell.notface .pics{opacity:.35}
 .pics{display:flex;gap:6px;align-items:center;height:150px}
 .face{width:150px;height:150px;border-radius:4px;flex:none}
 .ctx{position:relative;display:inline-block;line-height:0;flex:none}
@@ -353,7 +353,7 @@ header{position:sticky;top:0;z-index:5;background:#111;padding:8px 12px;border-b
 .meta{font-size:11px;color:#999;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .why{font-size:11px;color:#c96;margin-top:2px}
 .ans{font-size:12px;margin-top:3px;min-height:16px;font-weight:600}
-.si .ans{color:#7d7}.otro .ans{color:#8bf}.no .ans,.nocara .ans{color:#f88}
+.yes .ans{color:#7d7}.other .ans{color:#8bf}.no .ans,.notface .ans{color:#f88}
 .autoname{color:#9c9}
 #view{position:fixed;inset:0;background:#000;display:none;z-index:10;text-align:center}
 #bigwrap{position:relative;display:inline-block;line-height:0;margin-top:8px}
@@ -366,17 +366,17 @@ dialog input{font:15px -apple-system,system-ui,sans-serif;width:360px;padding:4p
 </style></head><body>
 <header>
  <div id="secs"></div>
- <div id="help"><b>S</b> o <b>Enter</b> sí (la 1) &middot; <b>1–6</b> esa persona &middot; <b>N</b> no / no sé &middot;
- <b>X</b> no es una cara &middot; <b>E</b> escribir otro nombre &middot; <b>⌫</b> borrar &middot; <b>Espacio</b> ver la foto entera &middot;
- <b>A</b> todas las que faltan de esta sección son esa persona &middot; <b>Tab</b> siguiente sección &middot; flechas para moverse.
- Todo se guarda al momento.</div>
+ <div id="help"><b>S</b> or <b>Enter</b> yes (no. 1) &middot; <b>1–6</b> that person &middot; <b>N</b> no / don't know &middot;
+ <b>X</b> not a face &middot; <b>E</b> type another name &middot; <b>⌫</b> clear &middot; <b>Space</b> see the whole photo &middot;
+ <b>A</b> all the ones left in this section are that person &middot; <b>Tab</b> next section &middot; arrows to move.
+ Everything is saved at once.</div>
 </header>
 <div id="title"></div>
 <div id="grid"></div>
 <div id="view"><div id="bigwrap"><img id="big" alt=""><div id="bigbox"></div></div><div id="info"></div></div>
-<dialog id="dlg"><form method="dialog"><div style="margin-bottom:6px">Nombre de esta persona:</div>
-<input id="nm" list="nombres" autocomplete="off"><datalist id="nombres"></datalist>
-<div style="margin-top:8px;color:#999;font-size:12px">Enter guarda &middot; Esc cancela</div></form></dialog>
+<dialog id="dlg"><form method="dialog"><div style="margin-bottom:6px">This person's name:</div>
+<input id="nm" list="names" autocomplete="off"><datalist id="names"></datalist>
+<div style="margin-top:8px;color:#999;font-size:12px">Enter saves &middot; Esc cancels</div></form></dialog>
 <script>
 let items = [], secs = [], names = [], ans = {}, sec = null, list = [], cur = 0, viewing = false;
 const grid = document.getElementById("grid"), view = document.getElementById("view"),
@@ -384,16 +384,16 @@ const grid = document.getElementById("grid"), view = document.getElementById("vi
       info = document.getElementById("info"), dlg = document.getElementById("dlg"), nm = document.getElementById("nm");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const short = n => n.split(" ").slice(0, 2).join(" ");
-const isPerson = id => !["otros", "bebes", "g36", "auto", "repetidas", "bebes72"].includes(id);
+const isPerson = id => !["others", "babies", "g36", "auto", "repeated", "babies72"].includes(id);
 
 function state(it) {
-  const a = ans[it.cara];
-  if (!a) return it.auto ? {cls: "", txt: `<span class="autoname">nombrada por parecido: ${esc(it.auto)}</span>`} : {cls: "", txt: ""};
-  if (a.respuesta === "no") return {cls: "no", txt: it.auto ? "no es " + esc(short(it.auto)) : "no / no sé"};
-  if (a.respuesta === "no-cara") return {cls: "nocara", txt: "no es una cara"};
-  return {cls: a.nombre === it.sug[0] ? "si" : "otro", txt: "✓ " + esc(a.nombre)};
+  const a = ans[it.face_key];
+  if (!a) return it.auto ? {cls: "", txt: `<span class="autoname">named by likeness: ${esc(it.auto)}</span>`} : {cls: "", txt: ""};
+  if (a.answer === "no") return {cls: "no", txt: it.auto ? "not " + esc(short(it.auto)) : "no / don't know"};
+  if (a.answer === "not-a-face") return {cls: "notface", txt: "not a face"};
+  return {cls: a.name === it.sug[0] ? "yes" : "other", txt: "✓ " + esc(a.name)};
 }
-const pending = id => items.filter(it => it.sec === id && !ans[it.cara]).length;
+const pending = id => items.filter(it => it.sec === id && !ans[it.face_key]).length;
 
 function renderSecs() {
   const box = document.getElementById("secs");
@@ -402,8 +402,8 @@ function renderSecs() {
     const n = items.filter(it => it.sec === s.id).length, p = pending(s.id);
     const b = document.createElement("button");
     b.className = (s.id === sec ? "on " : "") + (p === 0 || s.id === "auto" ? "done" : "");
-    b.innerHTML = `${esc(isPerson(s.id) ? short(s.titulo) : s.titulo)} (${n})` +
-      (s.id === "auto" ? "" : `<span class="p">${p ? "faltan " + p : "✓"}</span>`);
+    b.innerHTML = `${esc(isPerson(s.id) ? short(s.title) : s.title)} (${n})` +
+      (s.id === "auto" ? "" : `<span class="p">${p ? p + " left" : "✓"}</span>`);
     b.onclick = () => { b.blur(); openSec(s.id); };
     box.appendChild(b);
   }
@@ -418,14 +418,14 @@ function openSec(id) {
   sec = id; cur = 0;
   list = items.filter(it => it.sec === id);
   const s = secs.find(x => x.id === id);
-  const sub = isPerson(id) ? "caras que se parecen a esta persona, pero no lo bastante para ponerle el nombre sin preguntarte" :
-    id === "bebes" ? "el reconocimiento facial no distingue a los bebés; lo escrito en la foto sale debajo" :
-    id === "g36" ? "el grupo 36 era una mezcla" :
-    id === "repetidas" ? "las dos caras de cada foto están juntas: S deja el nombre, otro número lo cambia, N lo quita" :
-    id === "bebes72" ? "S deja el segundo hijo; 3 es el tercero; N si no lo sabes" :
-    id === "auto" ? "ya llevan nombre porque se parecen mucho; mira si alguna está mal (N)" : "";
-  document.getElementById("title").innerHTML = esc(s.titulo) + `<small>${sub}</small>`;
-  grid.innerHTML = list.length ? "" : '<div id="empty">Nada aquí.</div>';
+  const sub = isPerson(id) ? "faces that look like this person, but not enough to name them without asking you" :
+    id === "babies" ? "face recognition cannot tell babies apart; the writing on the photo is shown below" :
+    id === "g36" ? "group 36 was a mix" :
+    id === "repeated" ? "both faces of each photo are side by side: S keeps the name, another number changes it, N removes it" :
+    id === "babies72" ? "S keeps the second child; 3 is the third; N if you don't know" :
+    id === "auto" ? "already named because they look very alike; check whether any is wrong (N)" : "";
+  document.getElementById("title").innerHTML = esc(s.title) + `<small>${sub}</small>`;
+  grid.innerHTML = list.length ? "" : '<div id="empty">Nothing here.</div>';
   list.forEach((it, i) => {
     const d = document.createElement("div");
     d.className = "cell";
@@ -434,7 +434,7 @@ function openSec(id) {
     grid.appendChild(d);
     paint(i);
   });
-  const first = list.findIndex(it => !ans[it.cara]);
+  const first = list.findIndex(it => !ans[it.face_key]);
   cur = first < 0 ? 0 : first;
   renderSecs(); fitHeader(); scrollTo(0, 0); mark(true);
 }
@@ -442,18 +442,18 @@ function openSec(id) {
 function paint(i) {
   const d = grid.children[i], it = list[i];
   if (!d || !it) return;
-  const st = state(it), a = ans[it.cara];
+  const st = state(it), a = ans[it.face_key];
   const [x, y, w, h] = it.box.map(v => (v * 100).toFixed(2) + "%");
   const sugs = it.sug.slice(0, 6).map((n, k) => {
-    const ref = it.parecida[n] ? `<img loading="lazy" src="/cara/${encodeURIComponent(it.parecida[n])}.jpg" title="la cara de ${esc(n)} que más se le parece">` : "";
-    const chosen = a && a.respuesta === "nombre" && a.nombre === n ? " chosen" : "";
+    const ref = it.closest[n] ? `<img loading="lazy" src="/face/${encodeURIComponent(it.closest[n])}.jpg" title="the face of ${esc(n)} that looks most like it">` : "";
+    const chosen = a && a.answer === "name" && a.name === n ? " chosen" : "";
     return `<div class="sug${chosen}"><span class="k">${k + 1}</span>${ref}<span>${esc(n)}</span></div>`;
   }).join("");
   d.className = "cell " + st.cls + (i === cur ? " cur" : "");
-  d.innerHTML = `<div class="pics"><img class="face" loading="lazy" src="/cara/${encodeURIComponent(it.cara.replace(":", "_"))}.jpg">` +
-    `<div class="ctx"><img loading="lazy" src="/foto/${encodeURIComponent(it.file)}.jpg"><div class="box" style="left:${x};top:${y};width:${w};height:${h}"></div></div></div>` +
-    sugs + `<div class="meta">${esc(it.file)}${it.fecha ? " · " + esc(it.fecha) : ""}${it.texto ? " · «" + esc(it.texto) + "»" : ""}</div>` +
-    (it.motivo && !it.auto ? `<div class="why">${esc(it.motivo)}</div>` : "") + `<div class="ans">${st.txt}</div>`;
+  d.innerHTML = `<div class="pics"><img class="face" loading="lazy" src="/face/${encodeURIComponent(it.face_key.replace(":", "_"))}.jpg">` +
+    `<div class="ctx"><img loading="lazy" src="/photo/${encodeURIComponent(it.file)}.jpg"><div class="box" style="left:${x};top:${y};width:${w};height:${h}"></div></div></div>` +
+    sugs + `<div class="meta">${esc(it.file)}${it.date ? " · " + esc(it.date) : ""}${it.text ? " · «" + esc(it.text) + "»" : ""}</div>` +
+    (it.reason && !it.auto ? `<div class="why">${esc(it.reason)}</div>` : "") + `<div class="ans">${st.txt}</div>`;
 }
 
 function mark(scroll = true) {
@@ -465,17 +465,17 @@ function mark(scroll = true) {
 function move(step) { cur = Math.max(0, Math.min(list.length - 1, cur + step)); mark(); }
 const columns = () => getComputedStyle(grid).gridTemplateColumns.split(" ").length;
 
-function answer(it, respuesta, nombre) {
-  const body = {cara: it.cara, respuesta, nombre: nombre || ""};
-  if (respuesta) ans[it.cara] = {respuesta, nombre: nombre || ""}; else delete ans[it.cara];
-  return fetch("/api/respuesta", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
-    .then(r => { if (!r.ok) alert("No se guardó (" + r.status + ")"); })
-    .catch(() => alert("No se guardó: ¿sigue abierto archive_review.py?"));
+function answer(it, kind, name) {
+  const body = {face_key: it.face_key, answer: kind, name: name || ""};
+  if (kind) ans[it.face_key] = {answer: kind, name: name || ""}; else delete ans[it.face_key];
+  return fetch("/api/answer", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+    .then(r => { if (!r.ok) alert("Not saved (" + r.status + ")"); })
+    .catch(() => alert("Not saved: is archive_review.py still running?"));
 }
 function answered(advance) {
   paint(cur); renderSecs();
   if (advance) {
-    const next = list.findIndex((it, i) => i > cur && !ans[it.cara]);
+    const next = list.findIndex((it, i) => i > cur && !ans[it.face_key]);
     if (next >= 0) cur = next; else if (cur < list.length - 1) cur++;
   }
   mark();
@@ -489,27 +489,27 @@ function askName(it) {
     const v = nm.value.trim().replace(/\s+/g, " ");
     if (dlg.returnValue !== "cancel" && v) {
       if (!names.includes(v)) { names.push(v); fillNames(); }
-      answer(it, "nombre", v); answered(true);
+      answer(it, "name", v); answered(true);
     }
     dlg.returnValue = "";
   };
 }
-function fillNames() { document.getElementById("nombres").innerHTML = names.map(n => `<option value="${esc(n)}">`).join(""); }
+function fillNames() { document.getElementById("names").innerHTML = names.map(n => `<option value="${esc(n)}">`).join(""); }
 
 function openView() { viewing = true; view.style.display = "block"; show(); }
 function closeView() { viewing = false; view.style.display = "none"; mark(); }
 function show() {
   const it = list[cur];
   if (!it) return;
-  const src = "/grande/" + encodeURIComponent(it.file) + ".jpg";
+  const src = "/large/" + encodeURIComponent(it.file) + ".jpg";
   if (big.getAttribute("src") !== src) big.src = src;
   const [x, y, w, h] = it.box.map(v => (v * 100).toFixed(2) + "%");
   Object.assign(bigbox.style, {left: x, top: y, width: w, height: h});
   const st = state(it);
-  info.innerHTML = `<b>${esc(it.file)}</b> · ${cur + 1}/${list.length}${it.fecha ? " · " + esc(it.fecha) : ""}` +
-    (it.texto ? ` · «${esc(it.texto)}»` : "") + "<br>" +
+  info.innerHTML = `<b>${esc(it.file)}</b> · ${cur + 1}/${list.length}${it.date ? " · " + esc(it.date) : ""}` +
+    (it.text ? ` · «${esc(it.text)}»` : "") + "<br>" +
     it.sug.slice(0, 6).map((n, k) => `<b>${k + 1}</b> ${esc(n)}`).join(" &nbsp; ") +
-    ` &nbsp; · &nbsp; ${st.txt || "sin responder"} &nbsp; · &nbsp; Esc o Espacio vuelve`;
+    ` &nbsp; · &nbsp; ${st.txt || "not answered"} &nbsp; · &nbsp; Esc or Space goes back`;
 }
 
 document.addEventListener("keydown", e => {
@@ -525,25 +525,25 @@ document.addEventListener("keydown", e => {
   else if (k === "ArrowUp") move(viewing ? -1 : -columns());
   else if (k === " ") { viewing ? closeView() : openView(); }
   else if (k === "Escape") { if (viewing) closeView(); }
-  else if (u === "S" || k === "Enter") { if (it.sug.length) { answer(it, "nombre", it.sug[0]); answered(true); } }
-  else if (/^[1-6]$/.test(k)) { const n = it.sug[+k - 1]; if (n) { answer(it, "nombre", n); answered(true); } }
+  else if (u === "S" || k === "Enter") { if (it.sug.length) { answer(it, "name", it.sug[0]); answered(true); } }
+  else if (/^[1-6]$/.test(k)) { const n = it.sug[+k - 1]; if (n) { answer(it, "name", n); answered(true); } }
   else if (u === "N") { answer(it, "no"); answered(true); }
-  else if (u === "X") { answer(it, "no-cara"); answered(true); }
+  else if (u === "X") { answer(it, "not-a-face"); answered(true); }
   else if (u === "E") { e.preventDefault(); askName(it); return; }
   else if (k === "Backspace" || k === "Delete") { answer(it, ""); answered(false); }
   else if (u === "A") {
     if (!isPerson(sec)) return;
-    const todo = list.filter(x => !ans[x.cara]);
-    if (!todo.length || !confirm(`¿Las ${todo.length} caras que faltan en esta sección son ${sec}?`)) return;
-    Promise.all(todo.map(x => answer(x, "nombre", sec))).then(() => openSec(sec));
+    const todo = list.filter(x => !ans[x.face_key]);
+    if (!todo.length || !confirm(`Are the ${todo.length} faces left in this section all ${sec}?`)) return;
+    Promise.all(todo.map(x => answer(x, "name", sec))).then(() => openSec(sec));
   }
   else return;
   e.preventDefault();
 });
 nm.addEventListener("keydown", e => { if (e.key === "Escape") { dlg.returnValue = "cancel"; } });
-fetch("/api/estado").then(r => r.json()).then(s => {
-  items = s.items; secs = s.secciones; names = s.nombres;
-  for (const [k, a] of Object.entries(s.respuestas)) ans[k] = {respuesta: a.respuesta, nombre: a.nombre};
+fetch("/api/state").then(r => r.json()).then(s => {
+  items = s.items; secs = s.sections; names = s.names;
+  for (const [k, a] of Object.entries(s.answers)) ans[k] = {answer: a.answer, name: a.name};
   fillNames();
   const first = secs.find(x => x.id !== "auto" && pending(x.id)) || secs[0];
   openSec(first.id);
