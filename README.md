@@ -9,6 +9,8 @@ for Final Cut Pro, with a checker that measures the rendered video before you de
 
 Everything runs **locally on your Mac**. No photo, face or voice is uploaded anywhere.
 
+Never written code? [Let your AI agent do it](#no-coding-let-your-ai-agent-do-it): there is a message you can copy and paste.
+
 > Built for a surprise video for my grandparents' 60th wedding anniversary (December 2026):
 > about 760 prints from 6 albums, 54 of them in the video, 12 animated, and 13 video messages from
 > the family. No family photo, video, voice or name is in this repository: only the code and the
@@ -68,6 +70,57 @@ and Spotlight find every photo of a person, and photo apps that read XMP (Lightr
 is where. Faces the scripts are not sure about go to a review page instead of being named.
 
 ![A photo with named faces, and Spotlight finding the photos by name](docs/images/06-names-and-search.jpg)
+
+---
+
+## No coding? Let your AI agent do it
+
+You don't need to know how to program. If you use an AI agent that can run commands on your
+computer (for example the Claude desktop app with Claude Code, or Cursor), it can set this up and
+walk you through each step. You only need your phone photos of the album pages in one folder.
+
+Copy this message, fill in the parts in [brackets], and send it to your agent:
+
+```text
+I want to digitize my old family photo albums with this open-source project:
+https://github.com/Lanch3ros/old-photos-to-video
+
+I don't know how to code, so please do the technical work and explain everything in simple words,
+in my language. My photos of the album pages (taken with my phone on green paper) are in:
+[path to your album photos, for example ~/Pictures/album-shots]
+
+What I want: [cut out each photo from the album pages / restore faded photos / group the faces
+by person and put names on them / make a video] (keep the ones you want)
+
+Please:
+1. Clone the repository and read README.md, the docs/ folder and the description at the top of
+   each script before running it.
+2. Tell me what you need to install (Python packages, ffmpeg, the face models) and ask me before
+   installing or downloading anything.
+3. Never change or delete my original photos. Set up a project folder (ALBUM_PROJECT, default
+   ~/album-project), copy my shots into its camera/ folder, one subfolder per album (A1, A2, ...),
+   and work only on those copies.
+4. Keep everything on my computer. Don't upload my photos or faces to any website or online
+   service unless I say yes first.
+5. Go one step at a time: split_pages.py to cut out the photos, contact_sheet.py so I can pick
+   the ones I want, faces/restore.py to restore them, then the face scripts in faces/ to group
+   the faces and put names on them. After each step, show me the results (the _debug overlays,
+   the contact sheet, the before/after sheets, the face-group sheets) and wait for my OK before
+   you go on.
+6. When something needs my judgment, like who is in a face group or which photos to keep, ask
+   me. Don't guess names.
+7. When we're done, tell me where everything is and how to find a person's photos in Finder or
+   Spotlight.
+```
+
+Only want the photos cut out and sorted by person? Send this shorter one:
+
+```text
+Using https://github.com/Lanch3ros/old-photos-to-video (read its README first), cut every photo
+out of my album page shots in [path to your album photos], then group the faces by person and
+ask me for each group's name. Work on copies only, keep everything on my computer, ask me before
+installing anything, show me the results after each step, and explain it all in simple words.
+```
 
 ---
 
