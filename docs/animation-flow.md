@@ -1,28 +1,28 @@
-# Animar fotos antiguas sin que cambien las caras (Google Flow)
+# Animating old photos without changing the faces (Google Flow)
 
-Notas del método que funcionó (13 dic 2026). Los créditos y modelos cambian a menudo: revísalos antes.
+Notes on the method that worked (December 2026). Credits and models change often: check them first.
 
-## Qué fotos animar
-- Solo fotos con caras grandes y nítidas, de 1 a 4 personas. Con caras pequeñas o borrosas, el modelo las inventa.
-- Recorta cada foto a 16:9 alrededor de las caras con `crop_16x9.py` (usa la caja del pelo de Apple Vision para no cortar cabezas). Si el recorte queda por debajo de 1280×720, se agranda.
-- Fotos que no se pueden pasar a 16:9 sin cortar a alguien (retratos verticales, fechas escritas encima de una cabeza): mejor dejarlas quietas, con Ken Burns.
+## Which photos to animate
+- Only photos with large, sharp faces, one to four people. With small or blurry faces the model invents them.
+- Crop each photo to 16:9 around the faces with `crop_16x9.py` (it uses Apple Vision's hair box so no head is cut). If the crop comes out below 1280×720 it is upscaled.
+- Photos that cannot go to 16:9 without cutting someone off (portrait shots, dates written over a head): better left still, with a Ken Burns move.
 
-## Método que conservó las caras
-1. Modo **Frames**, con la **misma** imagen 16:9 como primer y último cuadro.
-2. Un prompt que pida un movimiento muy suave que vuelva a la pose del principio, cámara fija, sin hablar y sin gente nueva.
-3. "Generate videos without sound" activado (cuesta lo mismo).
-4. Desactiva "Help improve Flow" antes de subir fotos de la familia.
+## The method that kept the faces
+1. **Frames** mode, with the **same** 16:9 image as the first and the last frame.
+2. A prompt asking for a very gentle motion that returns to the starting pose, a static camera, no talking and no new people.
+3. "Generate videos without sound" turned on (it costs the same).
+4. Turn off "Help improve Flow" before uploading family photos.
 
-Plantilla de prompt:
+Prompt template:
 
 > The people in this old photo come gently to life: they breathe softly, smile a little and glance at each other. Very subtle motion that returns to the starting pose at the end. Static camera. Keep all faces exactly as in the photo, no new people, no talking. Faded warm film look.
 
-## Modelos (dic 2026)
-- **Veo 3.1 Lite**: 10 créditos por 8 s, 720p. Se mueve muy poco. Aceptó fotos con bebés y niños.
-- **Omni 1.2 Flash**: 24 créditos por 8 s, 720p. Se mueve más (mira abajo, sonríe, vuelve a mirar). Fue el preferido. Rechazó una foto con un bebé (política de menores) y devolvió los créditos.
-- Con solo un cuadro inicial (sin el final), en 5 de 7 clips las caras dejaron de parecerse después del primer segundo.
+## Models (December 2026)
+- **Veo 3.1 Lite**: 10 credits per 8 s, 720p. Moves very little. Accepted photos with babies and children.
+- **Omni 1.2 Flash**: 24 credits per 8 s, 720p. Moves more (looks down, smiles, looks up again). It was the favourite. It refused a photo with a baby (minors policy) and gave the credits back.
+- With only a first frame (no last one), in 5 of 7 clips the faces stopped looking like themselves after the first second.
 
-## Descargar y emparejar los clips
-- "Download project" arma un ZIP y abre una ventana de guardar del Mac, que tiene que responder una persona.
-- Para saber qué clip es de qué foto, se compara el primer cuadro de cada clip con los recortes (correlación ≈1,0 frente a ≤0,55 del siguiente). El modelo se distingue por la duración (Veo 8,000 s, Omni 8,043 s).
-- Para elegir, ayuda renderizar con ffmpeg los dos lado a lado (Veo a la izquierda, Omni a la derecha).
+## Downloading and matching the clips
+- "Download project" builds a ZIP and opens a macOS save dialog, which a person has to answer.
+- To know which clip belongs to which photo, the first frame of each clip is compared with the crops (correlation ≈1.0 against ≤0.55 for the next best). The model can be told by the length (Veo 8.000 s, Omni 8.043 s).
+- To choose between them, it helps to render both side by side with ffmpeg (Veo left, Omni right).

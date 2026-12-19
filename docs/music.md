@@ -1,19 +1,19 @@
-# Música
+# Music
 
-- Compra las canciones (por ejemplo en iTunes Store, desde la app Música). Las de streaming no se pueden importar a un editor.
-- Una canción por parte del video funciona bien: una para la intro y el cierre ("la canción de ellos"), otra para el noviazgo y la boda, y una más alegre para los hijos creciendo, que cambia el ritmo antes de los mensajes.
-- **Sin música debajo de los mensajes**: lo importante es que se entienda cada voz.
-- En macOS la terminal no tiene permiso para leer `~/Music/Music`. Para sacar una canción comprada: en Finder, duplica el archivo y arrastra la copia a la carpeta del proyecto.
+- Buy the songs (for example on the iTunes Store, from the Music app). Streaming tracks cannot be imported into an editor.
+- One song per part of the video works well: one for the intro and the closing ("their song"), another for the courtship and the wedding, and a livelier one for the children growing up, which changes the pace before the messages.
+- **No music under the messages**: what matters is that every voice is understood.
+- On macOS the terminal has no permission to read `~/Music/Music`. To get a bought song out: in Finder, duplicate the file and drag the copy into the project folder.
 
-## En `corte.json`
-Cada canción es una entrada de `musica` (ver `ejemplos/corte.ejemplo.json`):
+## In `cut.json`
+Each song is an entry of `music` (see `examples/cut.example.json`):
 
-| Clave | Qué es |
+| Key | What it is |
 |---|---|
-| `archivo` | ruta relativa a `root` |
-| `desde` | segundo de la canción donde empieza (−1: que termine en `fin_musica`) |
-| `inicio`, `fin` | anclas del corte: `intro`, `sec1`, `sec2`, `conamor`, `cierre`, `fin` |
-| `ajuste_inicio`, `ajuste_fin` | segundos que se corre cada ancla |
-| `fi`, `fo` | fundido de entrada y de salida, en segundos |
+| `file` | path relative to `root` |
+| `from` | second of the song where it starts (−1: so that it ends at `music_end`) |
+| `start`, `end` | anchors in the cut: `intro`, `sec1`, `sec2`, `messages`, `closing`, `end` |
+| `start_trim`, `end_trim` | seconds each anchor is moved |
+| `fi`, `fo` | fade in and fade out, in seconds |
 
-Toda la música se iguala a −18 LUFS, un poco por debajo de las voces (−16 LUFS).
+All the music is brought to −18 LUFS, a little below the voices (−16 LUFS).
