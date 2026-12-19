@@ -1,17 +1,17 @@
 """people.py : write who is in each photo into the archive (step 5).
 
-The names on each photo's faces come from _faces/archivo/caras-nombres.json (archive_names.py:
+The names on each photo's faces come from _faces/archive/face-names.json (archive_names.py:
 the user's group names, faces named by likeness and the answers on the review page). They go into
   - XMP: Iptc4xmpExt:PersonInImage, dc:subject (keywords) and mwg-rs face regions with the name;
   - IPTC keywords (2:25);
   - Finder tags, one per person (other Finder tags the photo has are kept);
-  - archivo/personas.csv, the index (one row per photo, people from left to right).
-metadatos.escribir rewrites the whole record, so the date, description, title and keywords of
-fechas.json are written again with the people. The picture data is copied byte for byte.
+  - archive/people.csv, the index (one row per photo, people from left to right).
+metadata.write rewrites the whole record, so the date, description, title and keywords of
+dates.json are written again with the people. The picture data is copied byte for byte.
 
 Names put on or taken off by hand in the Finder count too: a known person's tag that this script
-did not set (personas-etiquetas.json remembers what it set) is a person added by hand, and a tag it
-set that is gone was taken off by hand. Both are kept in personas-a-mano.json, so they survive any
+did not set (people-tags.json remembers what it set) is a person added by hand, and a tag it
+set that is gone was taken off by hand. Both are kept in people-by-hand.json, so they survive any
 later run; added names go into the metadata and the index without a face region (which face is
 theirs is not known). Tags that are not a known person's name are left as they are.
 
@@ -31,13 +31,13 @@ from PIL import Image
 import metadata as M
 
 HERE = Path(os.path.dirname(os.path.abspath(__file__)))
-ARCHIVO = HERE.parent
-FOTOS = ARCHIVO / "fotos"
-CARAS = Path(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto") + "/_faces/archivo/caras-nombres.json"))
-NAMED = ("grupo", "auto", "revisado")
-PUESTAS = HERE / "personas-etiquetas.json"       # the person tags this script set last time, per photo
-A_MANO = HERE / "personas-a-mano.json"           # names added or taken off by hand in the Finder
-COLUMNA = "personas (de izquierda a derecha)"
+ARCHIVE = HERE.parent
+PHOTOS = ARCHIVE / "photos"
+FACE_NAMES = Path(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project") + "/_faces/archive/face-names.json"))
+NAMED = ("group", "auto", "reviewed")
+SET_TAGS = HERE / "people-tags.json"             # the person tags this script set last time, per photo
+BY_HAND = HERE / "people-by-hand.json"           # names added or taken off by hand in the Finder
+COLUMN = "people (left to right)"
 
 
 def nfc(s):
@@ -56,26 +56,26 @@ def set_finder_tags(path, tags):
         raise RuntimeError(f"Finder tags not set on {path}: {err}")
 
 
-def a_piezas(faces):
-    """Faces found on a crop that was later cut into its prints (build.py, classification.PIEZAS) go to
+def to_pieces(faces):
+    """Faces found on a crop that was later cut into its prints (build.py, classification.PIECES) go to
     the print their centre is on, with the box carried into that print; faces on no print are dropped
     (they are on a part of the crop that is not a print of its own) and listed if they had a name."""
     by_parent = {}
-    for r in json.load(open(HERE / "construccion.json")):
-        if r.get("pieza_de"):
-            by_parent.setdefault(r["pieza_de"], []).append(r)
+    for r in json.load(open(HERE / "build.json")):
+        if r.get("piece_of"):
+            by_parent.setdefault(r["piece_of"], []).append(r)
     lost = []
     for parent, ps in by_parent.items():
         for f in faces.pop(parent, []):
             x1, y1, x2, y2 = f["box"]
             best = None
             for r in ps:
-                if [r["ancho_madre"], r["alto_madre"]] != list(f["size"]):
+                if [r["parent_width"], r["parent_height"]] != list(f["size"]):
                     raise RuntimeError(f"{parent}: face boxes are for {f['size']}, the crop was cut at "
-                                       f"{[r['ancho_madre'], r['alto_madre']]}")
-                g, W, H = r["giro_pieza"], r["ancho"], r["alto"]
+                                       f"{[r['parent_width'], r['parent_height']]}")
+                g, W, H = r["piece_rotation"], r["width"], r["height"]
                 w0, h0 = (W, H) if g in (0, 180) else (H, W)
-                M = cv2.getPerspectiveTransform(np.float32(r["cuad"]),
+                M = cv2.getPerspectiveTransform(np.float32(r["quad"]),
                                                 np.float32([[0, 0], [w0, 0], [w0, h0], [0, h0]]))
                 pts = cv2.perspectiveTransform(np.float32([[x1, y1], [x2, y1], [x2, y2], [x1, y2]]).reshape(-1, 1, 2),
                                                M).reshape(4, 2)
@@ -88,43 +88,43 @@ def a_piezas(faces):
                     best = (depth, dict(f, file=r["file"], box=box, size=[W, H]))
             if best:
                 faces.setdefault(best[1]["file"], []).append(best[1])
-            elif f.get("nombre"):
-                lost.append(f"{f['cara']} {f['nombre']}")
+            elif f.get("name"):
+                lost.append(f"{f['face_key']} {f['name']}")
     return faces, lost
 
 
 def people(faces):
     """Named faces left to right (box centre), the names once each, and their regions."""
-    named = sorted((f for f in faces if f["estado"] in NAMED and f["nombre"]),
+    named = sorted((f for f in faces if f["status"] in NAMED and f["name"]),
                    key=lambda f: (f["box"][0] + f["box"][2]) / 2)
-    names = list(dict.fromkeys(f["nombre"] for f in named))
+    names = list(dict.fromkeys(f["name"] for f in named))
     regions = []
     for f in named:
         W, H = f["size"]
         x1, y1, x2, y2 = f["box"]
         x1, y1, x2, y2 = max(0, x1), max(0, y1), min(W, x2), min(H, y2)
-        regions.append({"nombre": f["nombre"], "x": (x1 + x2) / 2 / W, "y": (y1 + y2) / 2 / H,
+        regions.append({"name": f["name"], "x": (x1 + x2) / 2 / W, "y": (y1 + y2) / 2 / H,
                         "w": (x2 - x1) / W, "h": (y2 - y1) / H})
     return names, regions
 
 
 def main():
-    fechas = json.load(open(HERE / "fechas.json"))
+    dates = json.load(open(HERE / "dates.json"))
     faces = {}
-    for f in json.load(open(CARAS)):
+    for f in json.load(open(FACE_NAMES)):
         faces.setdefault(f["file"], []).append(f)
-    faces, lost = a_piezas(faces)
+    faces, lost = to_pieces(faces)
     everyone = {unicodedata.normalize("NFC", n) for n in
-                {f["nombre"] for fs in faces.values() for f in fs if f["nombre"]} |
-                {f["nombre_propuesto"] for fs in faces.values() for f in fs if f.get("nombre_propuesto")} |
-                set(json.load(open(HERE / "personas-nombres.json")) if (HERE / "personas-nombres.json").exists() else [])}
-    if PUESTAS.exists():
-        puestas = json.load(open(PUESTAS))
+                {f["name"] for fs in faces.values() for f in fs if f["name"]} |
+                {f["proposed_name"] for fs in faces.values() for f in fs if f.get("proposed_name")} |
+                set(json.load(open(HERE / "people-names.json")) if (HERE / "people-names.json").exists() else [])}
+    if SET_TAGS.exists():
+        set_tags = json.load(open(SET_TAGS))
     else:      # first run with this file: the last run's index holds exactly the tags it set (checked then)
-        puestas = {r["archivo"]: [x for x in r[COLUMNA].split("; ") if x]
-                   for r in csv.DictReader(open(ARCHIVO / "personas.csv", encoding="utf-8"))}
-    a_mano = json.load(open(A_MANO)) if A_MANO.exists() else {}
-    paths = sorted(FOTOS.glob("A?/*.jpg"))
+        set_tags = {r["file"]: [x for x in r[COLUMN].split("; ") if x]
+                    for r in csv.DictReader(open(ARCHIVE / "people.csv", encoding="utf-8"))}
+    by_hand_all = json.load(open(BY_HAND)) if BY_HAND.exists() else {}
+    paths = sorted(PHOTOS.glob("A?/*.jpg"))
     rows, problems, written, new_hand = [], [], [], []
     for path in paths:
         name = path.stem
@@ -136,58 +136,58 @@ def main():
                     raise RuntimeError(f"{name}: face boxes are for {f['size']}, the photo is {im.size}")
             break
         before = finder_tags(path)
-        mine = [nfc(t) for t in puestas.get(name, [])]
-        m = a_mano.setdefault(name, {"añadidas": [], "quitadas": []})
+        mine = [nfc(t) for t in set_tags.get(name, [])]
+        m = by_hand_all.setdefault(name, {"added": [], "removed": []})
         for t in before:                                  # a known person's tag this script did not set
-            if t in everyone and t not in mine and t not in m["añadidas"]:
-                m["añadidas"].append(t)
+            if t in everyone and t not in mine and t not in m["added"]:
+                m["added"].append(t)
                 new_hand.append(f"{name} +{t}")
-                if t in m["quitadas"]:
-                    m["quitadas"].remove(t)
+                if t in m["removed"]:
+                    m["removed"].remove(t)
         for t in mine:                                    # a tag it set that is gone: taken off by hand
-            if t not in before and t not in m["quitadas"]:
-                m["quitadas"].append(t)
+            if t not in before and t not in m["removed"]:
+                m["removed"].append(t)
                 new_hand.append(f"{name} -{t}")
-                if t in m["añadidas"]:
-                    m["añadidas"].remove(t)
-        names = [n for n in names if n not in m["quitadas"]]
-        regions = [r for r in regions if r["nombre"] not in m["quitadas"]]
-        by_hand = [n for n in m["añadidas"] if n not in names]
+                if t in m["added"]:
+                    m["added"].remove(t)
+        names = [n for n in names if n not in m["removed"]]
+        regions = [r for r in regions if r["name"] not in m["removed"]]
+        by_hand = [n for n in m["added"] if n not in names]
         names += by_hand
         keep = list(dict.fromkeys(t for t in before if t not in everyone))   # tags that are not people
-        d = fechas[name]
-        rec = {"fecha": d["fecha"], "hora": d["hora"], "descripcion": d["descripcion"], "titulo": d["titulo"],
-               "palabras": list(dict.fromkeys(d["palabras"] + names)), "personas": names, "regiones": regions}
-        if M.escribir(path, rec):                                        # a new file: tags go with the old
+        d = dates[name]
+        rec = {"date": d["date"], "time": d["time"], "description": d["description"], "title": d["title"],
+               "keywords": list(dict.fromkeys(d["keywords"] + names)), "people": names, "regions": regions}
+        if M.write(path, rec):                                        # a new file: tags go with the old
             written.append(path)
             before = []
         if before != keep + names:
             set_finder_tags(path, keep + names)
-        puestas[name] = names
-        got = M.leer(path)
-        if got.get("xmp_personas") != [M.escape(n) for n in names] or \
-                len(got.get("xmp_regiones", [])) != len(regions) or \
-                not set(names) <= set(got.get("iptc_palabras", [])) or finder_tags(path) != keep + names or \
-                got.get("xmp_descripcion") is None or got.get("iptc_fecha", "")[:4] != d["fecha"][:4]:
+        set_tags[name] = names
+        got = M.read(path)
+        if got.get("xmp_people") != [M.escape(n) for n in names] or \
+                len(got.get("xmp_regions", [])) != len(regions) or \
+                not set(names) <= set(got.get("iptc_keywords", [])) or finder_tags(path) != keep + names or \
+                got.get("xmp_description") is None or got.get("iptc_date", "")[:4] != d["date"][:4]:
             problems.append(name)
-        unnamed = sum(1 for f in fs if f["estado"] not in NAMED)
-        pending = sum(1 for f in fs if f["estado"] == "revisar")
-        rows.append([name, name[:2], d["fecha"], "; ".join(names), len(regions), unnamed, pending,
-                     "; ".join(by_hand), "; ".join(m["quitadas"])])
-    with open(ARCHIVO / "personas.csv", "w", newline="", encoding="utf-8") as f:
+        unnamed = sum(1 for f in fs if f["status"] not in NAMED)
+        pending = sum(1 for f in fs if f["status"] == "review")
+        rows.append([name, name[:2], d["date"], "; ".join(names), len(regions), unnamed, pending,
+                     "; ".join(by_hand), "; ".join(m["removed"])])
+    with open(ARCHIVE / "people.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["archivo", "album", "fecha", COLUMNA, "caras_con_nombre", "caras_sin_nombre",
-                    "caras_por_revisar", "añadidas_a_mano_en_el_finder", "quitadas_a_mano_en_el_finder"])
+        w.writerow(["file", "album", "date", COLUMN, "named_faces", "unnamed_faces",
+                    "faces_to_review", "added_by_hand_in_finder", "removed_by_hand_in_finder"])
         w.writerows(rows)
     with_people = sum(1 for r in rows if r[3])
-    (HERE / "personas-reescritas.txt").write_text("".join(f"{p}\n" for p in written))
-    json.dump(sorted(everyone), open(HERE / "personas-nombres.json", "w"), ensure_ascii=False, indent=0)
-    json.dump({k: v for k, v in puestas.items() if k in {p.stem for p in paths}}, open(PUESTAS, "w"),
+    (HERE / "people-rewritten.txt").write_text("".join(f"{p}\n" for p in written))
+    json.dump(sorted(everyone), open(HERE / "people-names.json", "w"), ensure_ascii=False, indent=0)
+    json.dump({k: v for k, v in set_tags.items() if k in {p.stem for p in paths}}, open(SET_TAGS, "w"),
               ensure_ascii=False, indent=0)
-    json.dump({k: v for k, v in a_mano.items() if v["añadidas"] or v["quitadas"]}, open(A_MANO, "w"),
+    json.dump({k: v for k, v in by_hand_all.items() if v["added"] or v["removed"]}, open(BY_HAND, "w"),
               ensure_ascii=False, indent=1)
     print(f"{len(rows)} photos, {with_people} with people; {len(written)} files rewritten "
-          f"(list in personas-reescritas.txt); changed by hand in the Finder: {new_hand or 'nothing new'}; "
+          f"(list in people-rewritten.txt); changed by hand in the Finder: {new_hand or 'nothing new'}; "
           f"problems: {problems or 'none'}; named faces on no print of a split crop: {lost or 'none'}")
 
 

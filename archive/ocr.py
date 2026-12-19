@@ -2,9 +2,9 @@
 
 Each photo is read upright and turned a quarter both ways (dates are often written along a side).
 Boxes are given in the upright image's pixels (x0, y0, x1, y1, top-left origin).
-Writes _trabajo/ocr.json. Photos are only read.
+Writes _work/ocr.json. Photos are only read.
 
-    python ocr.py                 # all of archivo/fotos
+    python ocr.py                 # all of archive/photos
     python ocr.py A3-017-2 ...    # just these, printed
 """
 import json
@@ -19,13 +19,15 @@ from Foundation import NSURL
 from PIL import Image
 
 HERE = Path(os.path.dirname(os.path.abspath(__file__)))
-FOTOS = HERE.parent / "fotos"
+PHOTOS = HERE.parent / "photos"
 # CGImagePropertyOrientation values: 1 upright, 6 = the text runs bottom-to-top (turn right to read),
 # 8 = the text runs top-to-bottom
 ORIENTS = (1, 6, 8)
-MESES = ("Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Setiembre Octubre Noviembre Diciembre "
-         "Ene Feb Mar Abr May Jun Jul Ago Sep Sept Oct Nov Dic").split()
-NOMBRES = []   # family names and surnames written on the photos, e.g. "Pérez Gómez Ana Luis".split(): helps the OCR
+# month names as they are written on the photos (these albums are in Spanish; add your own language's)
+MONTH_WORDS = ("Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Setiembre Octubre Noviembre Diciembre "
+               "Ene Feb Mar Abr May Jun Jul Ago Sep Sept Oct Nov Dic "
+               "January February March April June July August September October November December").split()
+NAMES = []     # family names and surnames written on the photos, e.g. "Smith Jones Anna Louis".split(): helps the OCR
 
 
 def read(path, orient, w, h):
@@ -35,7 +37,7 @@ def read(path, orient, w, h):
     req.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
     req.setRecognitionLanguages_(["es-ES", "en-US"])
     req.setUsesLanguageCorrection_(True)
-    req.setCustomWords_(MESES + NOMBRES)
+    req.setCustomWords_(MONTH_WORDS + NAMES)
     if hasattr(req, "setAutomaticallyDetectsLanguage_"):
         req.setAutomaticallyDetectsLanguage_(False)
     ok, err = handler.performRequests_error_([req], None)
@@ -89,7 +91,7 @@ def do_file(path):
 
 def main():
     only = sys.argv[1:]
-    files = sorted(FOTOS.glob("*/*.jpg"))
+    files = sorted(PHOTOS.glob("*/*.jpg"))
     if only:
         files = [f for f in files if f.stem in only]
     t, out = time.time(), {}

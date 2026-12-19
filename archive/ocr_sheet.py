@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 HERE = Path(os.path.dirname(os.path.abspath(__file__)))
-FOTOS = HERE.parent / "fotos"
+PHOTOS = HERE.parent / "photos"
 TILE_W, COLS, PER_SHEET = 560, 3, 30
 FONT = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 17)
 
@@ -47,7 +47,7 @@ def regions(r):
             continue
         if any(overlap(g["box"], b) > 0.3 for g in regs):
             continue
-        regs.append({"box": b, "texts": ["(sin leer)"]})
+        regs.append({"box": b, "texts": ["(not read)"]})
     return regs
 
 
@@ -74,7 +74,7 @@ def main():
     ocr = json.load(open(HERE / "ocr.json"))
     tiles, index = [], []
     for name in sorted(ocr):
-        path = next(FOTOS.glob(f"*/{name}.jpg"))
+        path = next(PHOTOS.glob(f"*/{name}.jpg"))
         for k, reg in enumerate(regions(ocr[name])):
             pos = reg["box"]
             index.append({"file": name, "k": k, "box": pos, "texts": reg["texts"]})
@@ -91,8 +91,8 @@ def main():
                 sheet.paste(i, (j * (TILE_W + 8), y))
             y += max(i.height for i in r) + 8
         sheets += 1
-        sheet.save(out / f"texto-{sheets:02d}.jpg", quality=85)
-    json.dump(index, open(out / "texto-indice.json", "w"), ensure_ascii=False, indent=0)
+        sheet.save(out / f"text-{sheets:02d}.jpg", quality=85)
+    json.dump(index, open(out / "text-index.json", "w"), ensure_ascii=False, indent=0)
     print(f"{len(index)} regions in {len({i['file'] for i in index})} photos, {sheets} sheets")
 
 

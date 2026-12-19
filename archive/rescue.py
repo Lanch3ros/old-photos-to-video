@@ -21,7 +21,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geometry as G  # noqa: E402
 
-# sides proposed as "revisar" that were checked by eye on the debug views (2026-12-06)
+# sides proposed as "review" that were checked by eye on the debug views (2026-12-06)
 MANUAL = {"A1-007-4": "l", "A2-002-1": "r", "A2-041-1": "l", "A3-020-3": "r", "A3-038-4": "t"}
 OUT = G.WORK / "rescate"
 
@@ -85,7 +85,7 @@ def do_shot(job):
         if r["file"] in MANUAL:
             q = lines_from(r, MANUAL[r["file"]])
             r.update(q=q.tolist(), moved="".join(sorted(set(r["moved"]) | set(MANUAL[r["file"]]))),
-                     status="corregir", check="", manual=MANUAL[r["file"]])
+                     status="fix", check="", manual=MANUAL[r["file"]])
             r["left"] = G.background_left(view, maps, q)
             r["left_sides"] = "".join(s for s, v in r["left"].items() if v > G.LEFT_BG)
         if r["left_sides"]:
@@ -98,7 +98,7 @@ def do_shot(job):
             r["rescue"] = {"fill": round(fill, 3), "area": round(area, 3), "left": left2,
                            "tilt": round(float(tilt), 1), "ok": bool(ok)}
             if ok:
-                r.update(q=q2.tolist(), status="rescatada", left=left2, left_sides="")
+                r.update(q=q2.tolist(), status="rescued", left=left2, left_sides="")
             dbg = view.copy()
             cv2.rectangle(dbg, box[:2], box[2:], (40, 90, 255), 2)
             cv2.polylines(dbg, [np.round(q2).astype(np.int32)], True, (0, 200, 0) if ok else (255, 0, 0), 3)

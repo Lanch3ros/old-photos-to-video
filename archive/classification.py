@@ -17,59 +17,59 @@ def _load(name):
 
 # Scraps from the splitting (table edges, green cloth, spiral bindings, blank paper, thin slivers):
 # not photos, left out of the archive (they stay in crops/). e.g. set("A1-022-1 A4-002-1".split())
-EXCLUIR = set()
+EXCLUDE = set()
 # Kept, but they are not album photos
-OBJETO = set()          # cameras, keepsakes, wrappers
-DOCUMENTO = set()       # letters, cards, newspaper cuttings
+OBJECT = set()          # cameras, keepsakes, wrappers
+DOCUMENT = set()        # letters, cards, newspaper cuttings
 # Kept as they are and listed: several prints in one crop, or only part of a print
-VARIAS = set()
-INCOMPLETA = set()
-DANO = {}               # e.g. {"A1-009-3": "esquina rota: se ve el fondo por el hueco"}
+MULTI = set()
+INCOMPLETE = set()
+DAMAGE = {}             # e.g. {"A1-009-3": "torn corner: the background shows through the hole"}
 
 # Turn after the crop's own EXIF orientation (degrees clockwise), checked on all four turns
-GIRO = {}               # e.g. {"A1-023-1": 180, "A2-013-3": 90}
+ROTATION = {}           # e.g. {"A1-023-1": 180, "A2-013-3": 90}
 
 # Colour / black-and-white decisions where the measure is wrong: name -> "mono" | "color"
-TIPO = {}
+KIND = {}
 
 # Edges fixed by eye: share of each side cut away, measured on the finished upright photo
 # (t / b / l / r = top / bottom / left / right). e.g. {"A1-048-1": {"t": 0.11}}
-RECORTE = {}
-# Prints cut again from the shot with corners read by eye (context-view pixels, as in geometria.json:
+TRIM = {}
+# Prints cut again from the shot with corners read by eye (context-view pixels, as in geometry.json:
 # top-left, top-right, bottom-right, bottom-left)
-ESQUINAS = {}
-UNIDA = {}              # a print the splitter cut in two: dropped half -> kept half
-EXCLUIR |= set(UNIDA)
-NOTA = {}               # seen by eye and left as they are, with the reason
+CORNERS = {}
+JOINED = {}             # a print the splitter cut in two: dropped half -> kept half
+EXCLUDE |= set(JOINED)
+NOTE = {}               # seen by eye and left as they are, with the reason
 
 # Faded colour the gentle restoration only partly corrects (offered three colour versions)
-DESVAIDA = set()
+FADED = set()
 
-# Crops holding several prints, cut into one file per print (piezas.json: corners as shares of the
-# finished upright crop, top-left, top-right, bottom-right, bottom-left; "giro" in degrees clockwise;
-# see ejemplos/piezas.ejemplo.json). The crop itself is no longer an archive photo: its prints are
+# Crops holding several prints, cut into one file per print (pieces.json: corners as shares of the
+# finished upright crop, top-left, top-right, bottom-right, bottom-left; "rotation" in degrees clockwise;
+# see examples/pieces.example.json). The crop itself is no longer an archive photo: its prints are
 # <name>a, <name>b, ...
-PIEZAS = _load("piezas.json")
-PIEZA_DE = {p["nombre"]: n for n, ps in PIEZAS.items() for p in ps}
-INCOMPLETA |= {p["nombre"] for ps in PIEZAS.values() for p in ps if p["nota"] == "incompleta"}
+PIECES = _load("pieces.json")
+PIECE_OF = {p["name"]: n for n, ps in PIECES.items() for p in ps}
+INCOMPLETE |= {p["name"] for ps in PIECES.values() for p in ps if p["note"] == "incomplete"}
 
 # Copies of a print that is whole in another archive photo (matched with SIFT, checked by eye):
 # copy -> whole print. Left out, the whole one stays.
-DUPLICADA = {}
-EXCLUIR |= set(DUPLICADA)
+DUPLICATE = {}
+EXCLUDE |= set(DUPLICATE)
 
-# Prints cut straight from the album shot (tomas.json): "nueva" = a print the cropper never cut out,
-# "documento" = a letter or card it left out, "recorte" = an archive photo whose crop had cut off part
-# of the print, "incompleta", "enderezada". Corners in full-resolution shot pixels.
-TOMA = _load("tomas.json")
-DOCUMENTO |= {n for n, t in TOMA.items() if t["clase"] == "documento"}
-INCOMPLETA |= {n for n, t in TOMA.items() if t["clase"] == "incompleta"}
+# Prints cut straight from the album shot (shots.json): "new" = a print the cropper never cut out,
+# "document" = a letter or card it left out, "recrop" = an archive photo whose crop had cut off part
+# of the print, "incomplete", "straightened". Corners in full-resolution shot pixels.
+SHOT = _load("shots.json")
+DOCUMENT |= {n for n, t in SHOT.items() if t["class"] == "document"}
+INCOMPLETE |= {n for n, t in SHOT.items() if t["class"] == "incomplete"}
 
 # Strips the cropper cut from those prints and that were already left out as scraps: strip -> print
-TROZO_DE = {}
+SLIVER_OF = {}
 # Pieces once cut from a crop with several prints and later dropped because the print is whole elsewhere
-QUITADA = _load("piezas-quitadas.json")
+DROPPED = _load("pieces-dropped.json")
 
 # Torn newspaper cuttings: the album page seen around their torn edges is set to plain white
-# (construir.alpha_fondo). name -> "oscuro" | "verde" (the page colour)
-RELLENO = {}
+# (build.alpha_background). name -> "dark" | "green" (the page colour)
+FILL = {}

@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(os.path.dirname(os.path.abspath(__file__)))
-FOTOS = HERE.parent / "fotos"
+PHOTOS = HERE.parent / "photos"
 LONG = 900
 
 
@@ -59,7 +59,7 @@ def check(path):
 
 
 def main():
-    files = sorted(FOTOS.glob("*/*.jpg"))
+    files = sorted(PHOTOS.glob("*/*.jpg"))
     with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         res = dict(ex.map(check, files))
     found = {k: v for k, v in res.items() if v}

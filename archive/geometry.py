@@ -6,7 +6,7 @@ old cut), as recut.py does. A side is moved only when the evidence is clear: mos
 agree on a straight edge, the tilt stays small, and what gets cut away is background (a side may
 move out a little to straighten a tilted print, but only over the print's own paper). Afterwards
 each side of the result is checked for background still showing inside it.
-Originals and crops are only read. Writes geometria.json and, for crops that change or need a
+Originals and crops are only read. Writes geometry.json and, for crops that change or need a
 look, a small debug view (old cut blue, new cut green, sides with background left red).
 
     python geometry.py              # all crops
@@ -26,14 +26,14 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.environ.get("OLD_PHOTOS_REPO", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-sys.path.insert(0, os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto") + "/_faces"))
+sys.path.insert(0, os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project") + "/_faces"))
 import split_pages as sp  # noqa: E402
 import recut as rc  # noqa: E402
 
-ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto")))
+ROOT = Path(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project")))
 CROPS, CAMERA = ROOT / "crops", ROOT / "camera"
-WORK = ROOT / "archivo" / "_trabajo"
-DEBUG = WORK / "geometria"
+WORK = ROOT / "archive" / "_work"
+DEBUG = WORK / "geometry"
 VIDEO_RECUT = {"A2-034-1", "A3-014-4", "A3-022-1", "A3-016-4", "A2-051-1", "A3-021-3"}  # done by hand
 
 MIN_INLIERS = 25      # SIFT matches that must agree for the crop to count as found in its shot
@@ -119,24 +119,24 @@ def evaluate(maps, s, box, band):
 
 
 def accept(ev, size):
-    """Move this side? ("si" / "no" / "revisar" = strong evidence but tilted or moving out a lot,
+    """Move this side? ("yes" / "no" / "review" = strong evidence but tilted or moving out a lot,
     which a true wedge and a false edge along dark clothes both do: decided by eye), reason."""
     if ev["n"] < MIN_SUPPORT:
-        return "no", "pocas pruebas"
+        return "no", "too little evidence"
     if ev.get("resid", 99) > MAX_RESID or abs(ev.get("tilt", 99)) > 10:
-        return "no", "borde no recto"
+        return "no", "edge not straight"
     din, dout = max(ev["disp"]), min(ev["disp"])
     if max(abs(din), abs(dout)) < MIN_MOVE:
-        return "no", "ya bien"
+        return "no", "already right"
     if din < MIN_MOVE:
-        return "no", "corte dentro del papel"
+        return "no", "cut inside the paper"
     if ev["bg_cut"] is None or ev["bg_cut"] < MIN_BG_CUT:
-        return "no", "lo cortado no es fondo"
+        return "no", "what is cut is not background"
     big_out = dout < -SMALL_OUT and (ev["bg_added"] is None or ev["bg_added"] > 0.3)
     if abs(ev["tilt"]) > MAX_TILT or dout < -MAX_OUT * size or big_out:
         strong = ev["n"] >= 60 and ev["resid"] <= 1.6 and ev["bg_cut"] >= 0.6
-        return ("revisar" if strong else "no"), "inclinado o se sale"
-    return "si", "corregido"
+        return ("review" if strong else "no"), "tilted or moving out"
+    return "yes", "fixed"
 
 
 def corner_angles(q):
@@ -201,13 +201,13 @@ def plan(crop, full, feats, icc, name):
     lines, sides, moved, check = old_lines(box), {}, [], []
     for s in "tblr":
         ev, line = evaluate(maps, s, box, band)
-        ok, why = accept(ev, size) if line is not None else ("no", "pocas pruebas")
+        ok, why = accept(ev, size) if line is not None else ("no", "too little evidence")
         ev["decision"] = why
         sides[s] = ev
-        if ok == "si":
+        if ok == "yes":
             lines[s] = line
             moved.append(s)
-        elif ok == "revisar":
+        elif ok == "review":
             check.append(s)
     q = np.array([rc.cross(lines["t"], lines["l"]), rc.cross(lines["t"], lines["r"]),
                   rc.cross(lines["b"], lines["r"]), rc.cross(lines["b"], lines["l"])])
@@ -221,7 +221,7 @@ def plan(crop, full, feats, icc, name):
                                     float)
     left = background_left(view, maps, q)
     out.update(sides=sides, moved="".join(moved), check="".join(check), left=left, V=V.tolist(),
-               q=q.tolist(), box=list(box), status="revisar" if check else "corregir" if moved else "igual")
+               q=q.tolist(), box=list(box), status="review" if check else "fix" if moved else "same")
     out["left_sides"] = "".join(s for s, v in left.items() if v > LEFT_BG)
     return out, (view, box, q)
 
@@ -249,7 +249,7 @@ def do_shot(job):
             info, vis = plan(crop, full, feats, icc, name)
         except Exception as e:                       # keep going; the crop is listed instead
             info, vis = {"file": name, "status": "error", "error": repr(e)}, None
-        if vis is not None and (info["status"] != "igual" or info["left_sides"]):
+        if vis is not None and (info["status"] != "same" or info["left_sides"]):
             debug_view(DEBUG / (name + ".jpg"), *vis, info)
         res.append(info)
     return res
@@ -283,7 +283,7 @@ def main():
     for name in sorted(VIDEO_RECUT):
         out.append({"file": name, "status": "video"})
     out.sort(key=lambda r: r["file"])
-    json.dump(out, open(WORK / "geometria.json", "w"), indent=0)
+    json.dump(out, open(WORK / "geometry.json", "w"), indent=0)
     from collections import Counter
     print("done", len(out), "crops,", f"{time.time() - t:.0f}s", dict(Counter(r["status"] for r in out)),
           "| with background left:", sum(1 for r in out if r.get("left_sides")))

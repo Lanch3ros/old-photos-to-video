@@ -20,11 +20,15 @@ import classification as K
 from ocr_sheet import regions
 
 HERE = Path(os.path.dirname(os.path.abspath(__file__)))
-FOTOS = HERE.parent / "fotos"
-MESES = {"enero": 1, "ene": 1, "febrero": 2, "feb": 2, "febr": 2, "marzo": 3, "mar": 3, "abril": 4, "abr": 4,
-         "mayo": 5, "may": 5, "junio": 6, "jun": 6, "julio": 7, "jul": 7, "agosto": 8, "ago": 8, "agto": 8,
-         "septiembre": 9, "setiembre": 9, "sep": 9, "sept": 9, "set": 9, "octubre": 10, "oct": 10,
-         "noviembre": 11, "nov": 11, "diciembre": 12, "dic": 12}
+PHOTOS = HERE.parent / "photos"
+# month names and abbreviations, Spanish (as on these albums) and English
+MONTHS = {"january": 1, "february": 2, "march": 3, "april": 4, "june": 6, "july": 7, "august": 8,
+          "september": 9, "october": 10, "november": 11, "december": 12, "dec": 12, "aug": 8, "jan": 1,
+          "apr": 4,
+          "enero": 1, "ene": 1, "febrero": 2, "feb": 2, "febr": 2, "marzo": 3, "mar": 3, "abril": 4, "abr": 4,
+          "mayo": 5, "may": 5, "junio": 6, "jun": 6, "julio": 7, "jul": 7, "agosto": 8, "ago": 8, "agto": 8,
+          "septiembre": 9, "setiembre": 9, "sep": 9, "sept": 9, "set": 9, "octubre": 10, "oct": 10,
+          "noviembre": 11, "nov": 11, "diciembre": 12, "dic": 12}
 FONT = "/System/Library/Fonts/Supplemental/Arial.ttf"
 TILE_W, COLS, PER_SHEET = 470, 3, 36
 
@@ -45,7 +49,7 @@ def edits(a, b):
 def month_of(text):
     best = None
     for tok in re.findall(r"[a-zñ]{3,}", plain(text)):
-        for k, v in MESES.items():
+        for k, v in MONTHS.items():
             e = edits(tok, k)
             lim = 0 if len(k) <= 3 else 1 if len(k) <= 5 else 2
             if e <= lim and (best is None or e < best[0]):
@@ -102,7 +106,7 @@ def main():
     ocr = json.load(open(HERE / "ocr.json"))
     items = []
     for name in sorted(ocr):
-        if name in K.OBJETO or name in K.DOCUMENTO:
+        if name in K.OBJECT or name in K.DOCUMENT:
             continue
         r = ocr[name]
         regs = [g for g in regions({"w": r["w"], "h": r["h"], "lines": r["lines"], "rects": []})
@@ -116,7 +120,7 @@ def main():
     for s0 in range(0, len(items), PER_SHEET):
         tl = []
         for it in items[s0:s0 + PER_SHEET]:
-            path = next(FOTOS.glob(f"*/{it['file']}.jpg"))
+            path = next(PHOTOS.glob(f"*/{it['file']}.jpg"))
             gu = it["guess"]
             hint = ("→ " + "-".join(str(v) for v in gu if v) if gu else "→ ?") + "  " + " | ".join(it["texts"])
             tl.append(tile(path, it, f"{it['n']}. {it['file']}", hint))
@@ -129,8 +133,8 @@ def main():
                 sheet.paste(i, (j * (TILE_W + 6), y))
             y += max(i.height for i in r) + 6
         sheets += 1
-        sheet.save(out / f"fechas-{sheets:02d}.jpg", quality=86)
-    json.dump(items, open(HERE / "fechas_regiones.json", "w"), ensure_ascii=False, indent=0)
+        sheet.save(out / f"dates-{sheets:02d}.jpg", quality=86)
+    json.dump(items, open(HERE / "date_regions.json", "w"), ensure_ascii=False, indent=0)
     print(f"{len(items)} places in {len({i['file'] for i in items})} photos, {sheets} sheets")
 
 

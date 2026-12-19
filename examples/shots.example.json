@@ -1,6 +1,6 @@
 {
  "A1-015-3": {
-  "toma": "A1/IMG_0001.HEIC",
+  "shot": "A1/IMG_0001.HEIC",
   "q": [
    [
     1699.2,
@@ -19,7 +19,7 @@
     3369.6
    ]
   ],
-  "giro": 0,
-  "clase": "nueva"
+  "rotation": 0,
+  "class": "new"
  }
 }

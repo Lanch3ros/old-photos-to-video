@@ -2,17 +2,17 @@
 """apply.py : after the user's reviews, bring the whole archive up to date with one command.
 
   1. face names: _faces/archive_names.py reads the answers of the face review page
-     (_faces/archivo/revision-caras.csv);
-  2. colour: the faded photos whose version was chosen on the colour page (colores-elegidos.csv) and is not
+     (_faces/archive/face-review.csv);
+  2. colour: the faded photos whose version was chosen on the colour page (colors-chosen.csv) and is not
      the one they were built with are built again (build.py);
-  3. dates, texts and people written into every photo that changed (dates.py --escribir, which runs
-     people.py: XMP / IPTC / EXIF, Finder tags, personas.csv);
+  3. dates, texts and people written into every photo that changed (dates.py --write, which runs
+     people.py: XMP / IPTC / EXIF, Finder tags, people.csv);
   4. Spotlight: each rewritten file is imported again (mdimport -i), then every name is looked up by
-     keyword and by Finder tag and compared with personas.csv.
+     keyword and by Finder tag and compared with people.csv.
 Everything runs on this Mac; nothing is sent anywhere.
 
     .venv/bin/python apply.py          # all of it
-    .venv/bin/python apply.py --solo-comprobar
+    .venv/bin/python apply.py --check-only
 """
 import csv
 import json
@@ -25,7 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-FACES = Path(os.path.expanduser(os.environ.get("ALBUM_PROYECTO", "~/album-proyecto") + "/_faces"))
+FACES = Path(os.path.expanduser(os.environ.get("ALBUM_PROJECT", "~/album-project") + "/_faces"))
 sys.path.insert(0, str(HERE))
 
 
@@ -40,26 +40,26 @@ def run(cmd, cwd):
     return out
 
 
-def a_reconstruir():
-    """Faded photos whose chosen colour version is not the one in construccion.json."""
+def to_rebuild():
+    """Faded photos whose chosen colour version is not the one in build.json."""
     import classification as K
     import colors
-    elegido = colors.elegidos()
-    rows = {r["file"]: r for r in json.load(open(HERE / "construccion.json"))}
-    return sorted(n for n in K.DESVAIDA if n in rows and elegido.get(n) != rows[n].get("color"))
+    chosen = colors.chosen()
+    rows = {r["file"]: r for r in json.load(open(HERE / "build.json"))}
+    return sorted(n for n in K.FADED if n in rows and chosen.get(n) != rows[n].get("color"))
 
 
 def spotlight():
-    """Every name in personas.csv, found by Spotlight by keyword and by Finder tag, same counts."""
-    fotos = str(ROOT / "fotos")
+    """Every name in people.csv, found by Spotlight by keyword and by Finder tag, same counts."""
+    photos = str(ROOT / "photos")
     want = Counter()
-    for r in csv.DictReader(open(ROOT / "personas.csv", encoding="utf-8")):
-        for p in r["personas (de izquierda a derecha)"].split(";"):
+    for r in csv.DictReader(open(ROOT / "people.csv", encoding="utf-8")):
+        for p in r["people (left to right)"].split(";"):
             if p.strip():
                 want[unicodedata.normalize("NFC", p.strip())] += 1
     bad = []
     for name, n in sorted(want.items()):
-        got = [len([x for x in subprocess.run(["mdfind", "-onlyin", fotos, f'{attr} == "{name}"'],
+        got = [len([x for x in subprocess.run(["mdfind", "-onlyin", photos, f'{attr} == "{name}"'],
                                               capture_output=True, text=True).stdout.splitlines() if x])
                for attr in ("kMDItemKeywords", "kMDItemUserTags")]
         if got != [n, n]:
@@ -67,26 +67,26 @@ def spotlight():
     print(f"Spotlight: {len(want)} people; " + ("every name found in all its photos, by keyword and by tag"
                                                 if not bad else f"{len(bad)} names differ:"))
     for name, n, got in bad:
-        print(f"    {name}: {n} photos in personas.csv, Spotlight keyword {got[0]}, tag {got[1]}")
+        print(f"    {name}: {n} photos in people.csv, Spotlight keyword {got[0]}, tag {got[1]}")
     return not bad
 
 
 def main():
-    if "--solo-comprobar" not in sys.argv:
+    if "--check-only" not in sys.argv:
         run([FACES / "venv" / "bin" / "python", "archive_names.py"], FACES)
-        names = a_reconstruir()
+        names = to_rebuild()
         if names:
             run([sys.executable, "build.py", *names], HERE)
         else:
             print("colour: nothing new chosen")
-        run([sys.executable, "dates.py", "--escribir"], HERE)
-        files = [f for f in (HERE / "personas-reescritas.txt").read_text().splitlines() if f.strip()]
+        run([sys.executable, "dates.py", "--write"], HERE)
+        files = [f for f in (HERE / "people-rewritten.txt").read_text().splitlines() if f.strip()]
         for f in files:
             subprocess.run(["mdimport", "-i", f], capture_output=True)
         print(f"Spotlight: {len(files)} files imported again")
     ok = spotlight()
-    pend = list(csv.DictReader(open(ROOT / "pendientes.csv", encoding="utf-8")))
-    print(f"pendientes.csv: {len(pend)} photos still with a note")
+    pend = list(csv.DictReader(open(ROOT / "pending.csv", encoding="utf-8")))
+    print(f"pending.csv: {len(pend)} photos still with a note")
     sys.exit(0 if ok else 1)
 
 
