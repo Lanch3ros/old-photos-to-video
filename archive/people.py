@@ -120,9 +120,11 @@ def main():
                 set(json.load(open(HERE / "people-names.json")) if (HERE / "people-names.json").exists() else [])}
     if SET_TAGS.exists():
         set_tags = json.load(open(SET_TAGS))
-    else:      # first run with this file: the last run's index holds exactly the tags it set (checked then)
+    elif (ARCHIVE / "people.csv").exists():   # the last run's index holds exactly the tags it set (checked then)
         set_tags = {r["file"]: [x for x in r[COLUMN].split("; ") if x]
                     for r in csv.DictReader(open(ARCHIVE / "people.csv", encoding="utf-8"))}
+    else:      # very first run: no tag was set by this script yet
+        set_tags = {}
     by_hand_all = json.load(open(BY_HAND)) if BY_HAND.exists() else {}
     paths = sorted(PHOTOS.glob("A?/*.jpg"))
     rows, problems, written, new_hand = [], [], [], []
