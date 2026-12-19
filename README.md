@@ -9,7 +9,7 @@ for Final Cut Pro, with a checker that measures the rendered video before you de
 
 Everything runs **locally on your Mac**. No photo, face or voice is uploaded anywhere.
 
-Never written code? [Let your AI agent do it](#no-coding-let-your-ai-agent-do-it): there is a message you can copy and paste.
+Never written code? [Let your AI agent do it](#no-coding-let-your-ai-agent-do-it): copy one message, send it, and it guides you.
 
 > Built for a surprise video for my grandparents' 60th wedding anniversary (December 2026):
 > about 760 prints from 6 albums, 54 of them in the video, 12 animated, and 13 video messages from
@@ -75,52 +75,16 @@ is where. Faces the scripts are not sure about go to a review page instead of be
 
 ## No coding? Let your AI agent do it
 
-You don't need to know how to program. If you use an AI agent that can run commands on your
-computer (for example the Claude desktop app with Claude Code, or Cursor), it can set this up and
-walk you through each step. You only need your phone photos of the album pages in one folder.
-
-Copy this message, fill in the parts in [brackets], and send it to your agent:
+If you use an AI agent that can work on your computer (like the Claude desktop app with Claude
+Code, or Cursor), copy this message as it is and send it. The agent reads the project, tells you
+what little you need to do, and does the rest.
 
 ```text
-I want to digitize my old family photo albums with this open-source project:
-https://github.com/Lanch3ros/old-photos-to-video
-
-I don't know how to code, so please do the technical work and explain everything in simple words,
-in my language. My photos of the album pages (taken with my phone on green paper) are in:
-[path to your album photos, for example ~/Pictures/album-shots]
-
-What I want: [cut out each photo from the album pages / restore faded photos / group the faces
-by person and put names on them / make a video] (keep the ones you want)
-
-Please:
-1. Clone the repository and read README.md, the docs/ folder and the description at the top of
-   each script before running it.
-2. Tell me what you need to install (Python packages, ffmpeg, the face models) and ask me before
-   installing or downloading anything.
-3. Never change or delete my original photos. Set up a project folder (ALBUM_PROJECT, default
-   ~/album-project), copy my shots into its camera/ folder, one subfolder per album (A1, A2, ...),
-   and work only on those copies.
-4. Keep everything on my computer. Don't upload my photos or faces to any website or online
-   service unless I say yes first.
-5. Go one step at a time: split_pages.py to cut out the photos, contact_sheet.py so I can pick
-   the ones I want, faces/restore.py to restore them, then the face scripts in faces/ to group
-   the faces and put names on them. After each step, show me the results (the _debug overlays,
-   the contact sheet, the before/after sheets, the face-group sheets) and wait for my OK before
-   you go on.
-6. When something needs my judgment, like who is in a face group or which photos to keep, ask
-   me. Don't guess names.
-7. When we're done, tell me where everything is and how to find a person's photos in Finder or
-   Spotlight.
+Please clone https://github.com/Lanch3ros/old-photos-to-video and read everything in it: the README, AGENTS.md, the docs folder and the scripts. I want to use it to digitize my own old family photo albums, but I don't know how to code. When you have read it all, explain to me in simple words, in my language, what I will need to do myself and what you can do for me, so that I do as little as possible. Then propose a plan to start my own project and guide me through it.
 ```
 
-Only want the photos cut out and sorted by person? Send this shorter one:
-
-```text
-Using https://github.com/Lanch3ros/old-photos-to-video (read its README first), cut every photo
-out of my album page shots in [path to your album photos], then group the faces by person and
-ask me for each group's name. Work on copies only, keep everything on my computer, ask me before
-installing anything, show me the results after each step, and explain it all in simple words.
-```
+The agent follows [`AGENTS.md`](AGENTS.md): it works on copies of your photos, keeps everything
+on your computer, asks before installing anything, and never guesses who is in a photo.
 
 ---
 
@@ -211,6 +175,7 @@ intro/                 animated title card and intro sequence
 cut/                   the editing pipeline: cut JSON -> FCPXML, renders, verifier, exports
 examples/              example JSON files (placeholder data)
 docs/                  guides, the process log, and the images of this page
+AGENTS.md              instructions for AI agents helping someone use the project (CLAUDE.md points to it)
 ```
 
 And the project folder the scripts work on:
