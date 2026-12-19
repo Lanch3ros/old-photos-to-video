@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Arma la intro (~30 s, 1920x1080, 30 fps) con ffmpeg.
-# Uso: build_intro.sh album.mp4 boda_original.jpg boda_restaurada.jpg boda_animada.mp4 titulo-transparente.mov salida.mp4
-# Secuencia: album 8 s -> foto original (vertical sobre fondo oscuro) -> restaurada -> clip animado 16:9 -> titulo encima.
+# Builds the intro (~30 s, 1920x1080, 30 fps) with ffmpeg.
+# Usage: build_intro.sh album.mp4 wedding_original.jpg wedding_restored.jpg wedding_animated.mp4 title-alpha.mov out.mp4
+# Sequence: album 8 s -> original photo (portrait on a dark background) -> restored -> animated 16:9 clip -> title on top.
 set -euo pipefail
 ALB=$1; ORIG=$2; REST=$3; ANIM=$4; TIT=$5; OUT=$6
 BG=0x120e0c

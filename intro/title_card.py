@@ -1,16 +1,17 @@
-"""Title card frames (PNG sequence). Usage: title_card.py <out dir> bg|alpha ["Name  &  Name"] ["dates"]"""
-import sys, math
+"""Title card frames (PNG sequence). Usage: title_card.py <out dir> bg|alpha ["Name  &  Name"] ["dates"] ["60 years"]
+Fonts: Great Vibes and Cormorant Garamond (both SIL Open Font License) in TITLE_FONTS (default /tmp/fonts/)."""
+import sys, math, os
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 W,H=1920,1080; FPS=30; DUR=9.0
-F='/tmp/fonts/'
+F=os.environ.get('TITLE_FONTS','/tmp/fonts/').rstrip('/')+'/'
 script=ImageFont.truetype(F+'GreatVibes-Regular.ttf',260)
 serif=ImageFont.truetype(F+'CormorantGaramond%5Bwght%5D.ttf',78); serif.set_variation_by_axes([500])
 small=ImageFont.truetype(F+'CormorantGaramond%5Bwght%5D.ttf',54); small.set_variation_by_axes([500])
 GOLD=(236,206,140); CREAM=(250,242,226)
 lines=[ # text, font, color, y center, fade-in start
- ("60 años",script,GOLD,430,0.3),
- (sys.argv[3] if len(sys.argv)>3 else "Nombre  &  Nombre",serif,CREAM,640,1.4),
- (sys.argv[4] if len(sys.argv)>4 else "DD · MM · AAAA   —   DD · MM · AAAA",small,CREAM,750,2.3),
+ (sys.argv[5] if len(sys.argv)>5 else "60 years",script,GOLD,430,0.3),
+ (sys.argv[3] if len(sys.argv)>3 else "Name  &  Name",serif,CREAM,640,1.4),
+ (sys.argv[4] if len(sys.argv)>4 else "DD · MM · YYYY   —   DD · MM · YYYY",small,CREAM,750,2.3),
 ]
 def ease(t): t=max(0,min(1,t)); return t*t*(3-2*t)
 out=sys.argv[1]; bg=sys.argv[2]=='bg'

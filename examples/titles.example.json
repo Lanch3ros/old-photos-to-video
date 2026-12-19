@@ -1,11 +1,11 @@
 [
  {
   "kind": "section",
-  "file": "sec1_ellos",
+  "file": "sec1_couple",
   "dur": 4.5,
   "lines": [
    [
-    "Ellos",
+    "The two of them",
     "script"
    ],
    [
@@ -20,11 +20,11 @@
  },
  {
   "kind": "section",
-  "file": "sec2_familia",
+  "file": "sec2_family",
   "dur": 4.5,
   "lines": [
    [
-    "La familia crece",
+    "The family grows",
     "script"
    ],
    [
@@ -39,11 +39,11 @@
  },
  {
   "kind": "section",
-  "file": "sec3_anos",
+  "file": "sec3_years",
   "dur": 4.5,
   "lines": [
    [
-    "Los años siguientes",
+    "The years after",
     "script"
    ],
    [
@@ -58,16 +58,16 @@
  },
  {
   "kind": "section",
-  "file": "sec4_mensajes",
+  "file": "sec4_messages",
   "dur": 5.0,
   "dim": 160,
   "lines": [
    [
-    "Con amor,",
+    "With love,",
     "script"
    ],
    [
-    "sus hijos y sus nietos",
+    "your children and grandchildren",
     "serif"
    ]
   ],
@@ -78,20 +78,20 @@
  },
  {
   "kind": "final",
-  "file": "cierre",
+  "file": "closing",
   "dur": 11.0,
   "dim": 175,
   "lines": [
    [
-    "60 años",
+    "60 years",
     "script"
    ],
    [
-    "Nombre  &  Nombre",
+    "Name  &  Name",
     "serif"
    ],
    [
-    "DD · MM · AAAA   —   DD · MM · AAAA",
+    "DD · MM · YYYY   —   DD · MM · YYYY",
     "small"
    ]
   ],
@@ -103,9 +103,9 @@
  },
  {
   "kind": "slate",
-  "file": "falta_mensaje",
+  "file": "missing_message",
   "dur": 6.0,
-  "title": "Aquí va un mensaje",
-  "sub": "(espacio reservado)"
+  "title": "A message goes here",
+  "sub": "(placeholder)"
  }
 ]
