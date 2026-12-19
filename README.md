@@ -86,6 +86,49 @@ Please clone https://github.com/Lanch3ros/old-photos-to-video and read everythin
 The agent follows [`AGENTS.md`](AGENTS.md): it works on copies of your photos, keeps everything
 on your computer, asks before installing anything, and never guesses who is in a photo.
 
+Prefer more control? Use one of these instead. Fill in the parts in [brackets] first:
+
+```text
+I want to digitize my old family photo albums with this open-source project:
+https://github.com/Lanch3ros/old-photos-to-video
+
+I don't know how to code, so please do the technical work and explain everything in simple words,
+in my language. My photos of the album pages (taken with my phone on green paper) are in:
+[path to your album photos, for example ~/Pictures/album-shots]
+
+What I want: [cut out each photo from the album pages / restore faded photos / group the faces
+by person and put names on them / make a video] (keep the ones you want)
+
+Please:
+1. Clone the repository and read README.md, the docs/ folder and the description at the top of
+   each script before running it. Follow AGENTS.md.
+2. Tell me what you need to install (Python packages, ffmpeg, the face models) and ask me before
+   installing or downloading anything.
+3. Never change or delete my original photos. Set up a project folder (ALBUM_PROJECT, default
+   ~/album-project), copy my shots into its camera/ folder, one subfolder per album (A1, A2, ...),
+   and work only on those copies.
+4. Keep everything on my computer. Don't upload my photos or faces to any website or online
+   service unless I say yes first.
+5. Go one step at a time: split_pages.py to cut out the photos, contact_sheet.py so I can pick
+   the ones I want, faces/restore.py to restore them, then the face scripts in faces/ to group
+   the faces and put names on them. After each step, show me the results (the _debug overlays,
+   the contact sheet, the before/after sheets, the face-group sheets) and wait for my OK before
+   you go on.
+6. When something needs my judgment, like who is in a face group or which photos to keep, ask
+   me. Don't guess names.
+7. When we're done, tell me where everything is and how to find a person's photos in Finder or
+   Spotlight.
+```
+
+Only want the photos cut out and sorted by person? Send this shorter one:
+
+```text
+Using https://github.com/Lanch3ros/old-photos-to-video (read its README and AGENTS.md first), cut every photo
+out of my album page shots in [path to your album photos], then group the faces by person and
+ask me for each group's name. Work on copies only, keep everything on my computer, ask me before
+installing anything, show me the results after each step, and explain it all in simple words.
+```
+
 ---
 
 ## The whole pipeline
